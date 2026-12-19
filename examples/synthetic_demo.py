@@ -10,12 +10,12 @@ from abstainkit import (CalibratedAbstainer, MahalanobisAbstainer, abstention_re
                         fit_temperature, softmax)
 
 rng = np.random.default_rng(0)
-K, D = 5, 32
-centres = rng.normal(0, 4, size=(K, D))
+K, D, NOISE, OVERCONFIDENCE = 5, 32, 1.2, 3.0
+centres = rng.normal(0, 0.45, size=(K, D))          # overlapping classes: the head makes some errors
 
 
 def sample(n_per):
-    x = np.concatenate([centres[c] + rng.normal(0, 1.2, size=(n_per, D)) for c in range(K)])
+    x = np.concatenate([centres[c] + rng.normal(0, NOISE, size=(n_per, D)) for c in range(K)])
     return x, np.repeat(np.arange(K), n_per)
 
 
@@ -24,10 +24,10 @@ x_val, y_val = sample(200)
 x_test, y_test = sample(200)
 x_ood = rng.normal(0, 6, size=(500, D))
 
-# Stand-in "head": nearest-centre logits, deliberately over-confident (x6).
+# Stand-in "head": the exact class log-posterior (up to a constant) times 3, so the best temperature is 3.
 def head(x):
     d = ((x[:, None, :] - centres[None]) ** 2).sum(-1)
-    return -6.0 * d / D
+    return -OVERCONFIDENCE * d / (2 * NOISE ** 2)
 
 
 T = fit_temperature(head(x_val), y_val)
