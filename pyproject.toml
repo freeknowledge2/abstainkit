@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "abstainkit"
-version = "0.1.0"
-description = "Temperature scaling and Mahalanobis abstention: calibrated probabilities and an 'unknown' option for any classifier"
+version = "0.2.0"
+description = "Temperature scaling and Mahalanobis abstention: a fitted confidence scale and an 'unknown' option for classifiers"
 readme = "README.md"
 requires-python = ">=3.10"
 license = { text = "MIT" }

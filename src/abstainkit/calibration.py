@@ -1,48 +1,51 @@
 """Temperature scaling and calibration metrics (NumPy only)."""
 from __future__ import annotations
 
+import warnings
+
 import numpy as np
+
+from . import _checks
 
 _GOLDEN = (np.sqrt(5.0) - 1.0) / 2.0
 
 
 def softmax(logits: np.ndarray, temperature: float = 1.0) -> np.ndarray:
     """Row-wise softmax of ``logits / temperature``."""
-    z = np.asarray(logits, dtype=np.float64) / float(temperature)
+    z = _checks.finite("logits", logits, 2) / _checks.temperature(temperature)
     z = z - z.max(axis=1, keepdims=True)
     p = np.exp(z)
     return p / p.sum(axis=1, keepdims=True)
 
 
 def nll(probs: np.ndarray, y: np.ndarray) -> float:
-    """Mean negative log-likelihood of the true labels."""
-    y = np.asarray(y)
-    return float(-np.log(probs[np.arange(len(y)), y] + 1e-12).mean())
+    """Mean of ``-ln p`` of the true labels, without clipping: infinite if a true label has probability 0."""
+    p, y = _checks.probabilities(probs, y)
+    with np.errstate(divide="ignore"):
+        return float(-np.log(p[np.arange(len(y)), y]).mean())
 
 
 def brier(probs: np.ndarray, y: np.ndarray) -> float:
-    """Multi-class Brier score (sum over classes, mean over samples)."""
-    one_hot = np.eye(probs.shape[1])[np.asarray(y)]
-    return float(((probs - one_hot) ** 2).sum(axis=1).mean())
+    """Multi-class Brier score: sum over classes, mean over samples, so the range is 0 to 2."""
+    p, y = _checks.probabilities(probs, y)
+    return float(((p - np.eye(p.shape[1])[y]) ** 2).sum(axis=1).mean())
 
 
 def ece(probs: np.ndarray, y: np.ndarray, n_bins: int = 15) -> float:
-    """Expected calibration error with equal-width confidence bins."""
-    y = np.asarray(y)
-    conf, pred = probs.max(axis=1), probs.argmax(axis=1)
-    edges = np.linspace(0.0, 1.0, n_bins + 1)
-    total = 0.0
-    for lo, hi in zip(edges[:-1], edges[1:]):
-        in_bin = (conf > lo) & (conf <= hi)
-        if in_bin.any():
-            total += in_bin.mean() * abs((pred[in_bin] == y[in_bin]).mean() - conf[in_bin].mean())
-    return float(total)
+    """Expected calibration error of the top class with equal-width confidence bins ``(lo, hi]``.
+
+    Finite samples give a positive value even for a perfectly calibrated model.
+    """
+    bins = reliability_bins(probs, y, n_bins)
+    return sum(b["n"] * abs(b["acc"] - b["conf"]) for b in bins if b["n"]) / sum(b["n"] for b in bins)
 
 
 def reliability_bins(probs: np.ndarray, y: np.ndarray, n_bins: int = 15) -> list[dict]:
     """Per-bin accuracy and mean confidence, for plotting reliability diagrams."""
-    y = np.asarray(y)
-    conf, pred = probs.max(axis=1), probs.argmax(axis=1)
+    p, y = _checks.probabilities(probs, y)
+    if n_bins < 1:
+        raise ValueError(f"n_bins must be at least 1, got {n_bins}")
+    conf, pred = np.minimum(p.max(axis=1), 1.0), p.argmax(axis=1)      # float32 rounding can give 1 + 1e-7
     edges = np.linspace(0.0, 1.0, n_bins + 1)
     out = []
     for lo, hi in zip(edges[:-1], edges[1:]):
@@ -60,10 +63,14 @@ def fit_temperature(logits: np.ndarray, y: np.ndarray, log_range: tuple[float, f
     """Fit a single temperature ``T`` that minimises the NLL of ``softmax(logits / T)``.
 
     Fit on held-out validation logits only. The NLL is unimodal in ``log T``, so a bounded
-    golden-section search is enough and needs no SciPy or PyTorch.
+    golden-section search is enough and needs no SciPy or PyTorch. The NLL has no finite minimiser when
+    every label is predicted correctly (``T`` tends to 0) or when the true logit is on average no larger than the row
+    mean (``T`` tends to infinity). Then the result depends on the search range and a ``RuntimeWarning`` is issued.
     """
-    logits = np.asarray(logits, dtype=np.float64)
-    y = np.asarray(y)
+    logits = _checks.finite("logits", logits, 2)
+    y = _checks.labels(y, *logits.shape)
+    if not (np.isfinite(log_range).all() and log_range[0] < log_range[1] and tol > 0):
+        raise ValueError(f"log_range must be finite and increasing and tol positive, got {log_range}, {tol}")
 
     def loss(log_t: float) -> float:
         z = logits / np.exp(log_t)
@@ -83,4 +90,8 @@ def fit_temperature(logits: np.ndarray, y: np.ndarray, log_range: tuple[float, f
             a, c, fc = c, d, fd
             d = a + _GOLDEN * (b - a)
             fd = loss(d)
+    true = logits[np.arange(len(y)), y]
+    if (true == logits.max(axis=1)).all() or (true - logits.mean(axis=1)).mean() <= 0:
+        warnings.warn("these validation labels do not determine a temperature: the NLL has no finite minimiser",
+                      RuntimeWarning, stacklevel=2)
     return float(np.exp((a + b) / 2.0))

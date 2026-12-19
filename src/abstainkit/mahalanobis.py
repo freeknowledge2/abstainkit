@@ -5,6 +5,9 @@ from pathlib import Path
 
 import numpy as np
 
+from . import _checks
+from .metrics import threshold_for_coverage
+
 
 class MahalanobisAbstainer:
     """Class means plus one tied covariance, estimated on training features.
@@ -16,40 +19,58 @@ class MahalanobisAbstainer:
 
     def __init__(self, mu: np.ndarray | None = None, precision: np.ndarray | None = None,
                  threshold: float | None = None):
+        if (mu is None) != (precision is None):
+            raise ValueError("mu and precision must be given together")
+        if mu is not None:
+            mu, precision = _checks.finite("mu", mu, 2), _checks.finite("precision", precision, 2)
+            if precision.shape != (mu.shape[1],) * 2:
+                raise ValueError(f"precision must be {mu.shape[1]} x {mu.shape[1]} to match mu, got {precision.shape}")
+        if threshold is not None and not np.isfinite(threshold):
+            raise ValueError(f"threshold must be finite, got {threshold}")
         self.mu = mu
         self.P = precision
         self.threshold = threshold
 
     def fit(self, features: np.ndarray, y: np.ndarray, eps: float = 1e-6) -> "MahalanobisAbstainer":
-        """Estimate class means and the tied precision matrix from **training** features."""
-        features = np.asarray(features, dtype=np.float64)
-        y = np.asarray(y)
+        """Estimate class means and the tied precision matrix from **training** features.
+
+        A threshold belongs to the statistics it was chosen with, so fitting again resets it to ``None``.
+        """
+        features = _checks.finite("features", features, 2)
+        y = _checks.labels(y, len(features))
         classes = np.unique(y)
         if not np.array_equal(classes, np.arange(len(classes))):
             raise ValueError("labels must be the integers 0..K-1, each present at least once")
-        self.mu = np.stack([features[y == c].mean(axis=0) for c in classes])
-        centred = features - self.mu[y]
+        mu = np.stack([features[y == c].mean(axis=0) for c in classes])
+        centred = features - mu[y]
         cov = centred.T @ centred / len(features)
-        self.P = np.linalg.pinv(cov + eps * np.eye(cov.shape[0]))
+        self.__init__(mu, np.linalg.pinv(cov + eps * np.eye(cov.shape[0])))
         return self
 
     def score(self, features: np.ndarray) -> np.ndarray:
         """In-distribution score per sample (higher is more in-distribution)."""
         self._check_fitted()
-        features = np.asarray(features, dtype=np.float64)
-        dist = np.stack([np.einsum("ij,jk,ik->i", features - m, self.P, features - m) for m in self.mu], axis=1)
-        return -dist.min(axis=1)
+        features = _checks.finite("features", features, 2)
+        if features.shape[1] != self.mu.shape[1]:
+            raise ValueError(f"features have {features.shape[1]} columns, the fitted statistics have {self.mu.shape[1]}")
+        with np.errstate(over="ignore", invalid="ignore"):
+            dist = np.stack([np.einsum("ij,jk,ik->i", features - m, self.P, features - m) for m in self.mu], axis=1)
+        return _checks.finite("score", -dist.min(axis=1), 1)
 
     def set_threshold(self, scores_in: np.ndarray, coverage: float = 0.95) -> float:
-        """Choose the threshold on **validation** in-distribution scores so that ``coverage`` of them is kept."""
-        self.threshold = float(np.quantile(np.asarray(scores_in, dtype=np.float64), 1.0 - coverage))
+        """Set the threshold with :func:`abstainkit.threshold_for_coverage` on **validation** in-distribution scores."""
+        self.threshold = threshold_for_coverage(scores_in, coverage)
         return self.threshold
 
     def abstain(self, features: np.ndarray) -> np.ndarray:
         """Boolean mask: True where the sample should be treated as unknown."""
-        if self.threshold is None:
-            raise RuntimeError("threshold is not set: call set_threshold() or pass one to the constructor")
-        return self.score(features) < self.threshold
+        return self.below_threshold(self.score(features))
+
+    def below_threshold(self, scores: np.ndarray) -> np.ndarray:
+        """Decision rule on scores from :meth:`score`: True (abstain) where the score is strictly below the threshold."""
+        if self.threshold is None or not np.isfinite(self.threshold):
+            raise RuntimeError("threshold is not set: call set_threshold() or pass a finite one to the constructor")
+        return np.asarray(scores) < self.threshold
 
     def save(self, path: str | Path) -> None:
         """Save ``mu`` and ``P`` (and the threshold if set) to an ``.npz`` file."""
@@ -63,6 +84,9 @@ class MahalanobisAbstainer:
     def load(cls, path: str | Path, threshold: float | None = None) -> "MahalanobisAbstainer":
         """Load an ``.npz`` with keys ``mu`` and ``P``. The file layout matches the Object-Recognition releases."""
         with np.load(path) as data:
+            missing = [k for k in ("mu", "P") if k not in data.files]
+            if missing:
+                raise ValueError(f"{path}: missing arrays {missing}")
             mu, precision = data["mu"].astype(np.float64), data["P"].astype(np.float64)
             stored = float(data["threshold"]) if "threshold" in data.files else None
         return cls(mu, precision, threshold if threshold is not None else stored)

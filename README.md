@@ -4,12 +4,12 @@
 [![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
 ![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-blue.svg)
 
-Calibrated probabilities and an "I don't know" option for any classifier. Two small, well-tested pieces, NumPy only:
+Temperature scaling and an "I don't know" option for classifiers that expose logits and a feature vector. NumPy only:
 
-- **Temperature scaling** (`fit_temperature`): one scalar fitted on validation logits so that confidences match accuracy. Includes `ece`, `nll`, `brier` and `reliability_bins`.
-- **Mahalanobis abstention** (`MahalanobisAbstainer`): class means and a tied covariance on penultimate-layer features. Samples far from every class are flagged as unknown. The threshold is chosen on validation data to keep a target coverage (for example 95%).
+- **Temperature scaling** (`fit_temperature`): one scalar that minimises the NLL on validation logits. This usually reduces over- or under-confidence; it does not guarantee calibrated probabilities. Includes `ece`, `nll`, `brier` and `reliability_bins`.
+- **Mahalanobis abstention** (`MahalanobisAbstainer`): class means and a tied covariance on penultimate-layer features. Samples whose score is below the threshold are flagged as unknown. The threshold keeps at least a chosen share (for example 95%) of the **validation** samples.
 
-It is extracted from the deployed pipeline of [Object-Recognition](https://github.com/freeknowledge2/Object-Recognition) (ConvNeXt-Tiny on STL-10) and works with any model that gives you logits and a feature vector. It does not depend on PyTorch, TensorFlow or SciPy.
+It is extracted from the deployed pipeline of [Object-Recognition](https://github.com/freeknowledge2/Object-Recognition) (ConvNeXt-Tiny on STL-10). It does not depend on PyTorch, TensorFlow or SciPy.
 
 [Live demo of the original pipeline](https://huggingface.co/spaces/jd73ydjia/stl10-object-recognition)
 
@@ -31,10 +31,10 @@ T = fit_temperature(val_logits, val_labels)
 # 2. Mahalanobis statistics on TRAIN features (n_train x d), labels 0..K-1
 ab = MahalanobisAbstainer().fit(train_features, train_labels)
 
-# 3. Threshold on VALIDATION in-distribution scores: keep 95% of them
+# 3. Threshold on VALIDATION in-distribution scores: keep at least 95% of them
 ab.set_threshold(ab.score(val_features), coverage=0.95)
 
-# 4. Predict
+# 4. Predict. Raises RuntimeError if step 3 was skipped
 predict = CalibratedAbstainer(ab, temperature=T, class_names=class_names)
 for r in predict(test_logits, test_features):
     print(r["class"], r["probability"], r["ood_score"], r["abstain"])
@@ -54,21 +54,33 @@ A complete runnable example on synthetic data is in [`examples/synthetic_demo.py
 |---|---|
 | `softmax(logits, T)` | Stable softmax of `logits / T` |
 | `fit_temperature(logits, y)` | Temperature that minimises NLL (golden-section search on `log T`) |
-| `ece`, `nll`, `brier`, `reliability_bins` | Calibration metrics |
-| `MahalanobisAbstainer` | `fit`, `score`, `set_threshold`, `abstain`, `save`, `load` |
+| `ece`, `nll`, `brier`, `reliability_bins` | Calibration metrics. `nll` does not clip: it is `inf` if a true label has probability 0. `brier` sums over classes (0 to 2). `ece` uses bins `(lo, hi]` |
+| `MahalanobisAbstainer` | `fit`, `score`, `set_threshold`, `abstain`, `below_threshold`, `save`, `load` |
 | `CalibratedAbstainer` | Returns `class`, `probability`, `ood_score`, `abstain`, `probs` per sample |
 | `auroc`, `threshold_for_coverage`, `fpr_at_coverage`, `abstention_report` | Out-of-distribution and selective-prediction metrics |
 
-The score is `-min_c (f - mu_c)^T P (f - mu_c)`: higher means more in-distribution. `P` is the pseudo-inverse of the tied covariance, regularised with `1e-6 * I`. The `.npz` layout (`mu`, `P`) is the same one used by the Object-Recognition releases, so those statistics can be loaded directly.
+The score is `-min_c (f - mu_c)^T P (f - mu_c)`, the negative squared Mahalanobis distance to the nearest class mean: higher means more in-distribution. A sample is flagged when `score < threshold`; a score equal to the threshold is accepted. `P` is the pseudo-inverse of the tied covariance, regularised with `1e-6 * I`. The `.npz` layout (`mu`, `P`) is the same one used by the Object-Recognition releases, so those statistics can be loaded directly.
+
+`threshold_for_coverage(scores, c)` returns the largest of the given scores that at least a share `c` of them reaches. That holds for the sample you pass in. With `n` validation samples, the expected coverage on new data from the same distribution is `ceil(c*n)/(n+1)`: 90.5% for `c = 0.95` and `n = 20`, 94.1% for `n = 100`. Single validation sets scatter around that value.
+
+NaN, infinity, mismatched batch sizes or feature dimensions, wrong label or class-name counts and non-positive temperatures raise `ValueError`.
+
+### Changes in 0.2.0 (not released yet)
+
+- `CalibratedAbstainer` raises `RuntimeError` when the abstainer has no threshold. Before, it accepted every sample.
+- `fit` resets `threshold` to `None`. Call `set_threshold` again after refitting.
+- Thresholds keep at least the requested share of the validation sample. Before, they used an interpolated quantile, which kept 9 of 10 scores at 95%. Stored thresholds keep working.
+- `nll` no longer adds `1e-12` to the probabilities.
+- Invalid input raises `ValueError`. Before, extra logit or feature rows were dropped silently.
 
 ## Reference results
 
-In the Object-Recognition deployment (STL-10 classifier, 10 classes), this recipe gives an out-of-distribution AUROC of 0.999 and a threshold chosen to keep 95% of validation images. Those numbers describe that model and data, not a guarantee for yours. Always check coverage and OOD acceptance on your own held-out data with `abstention_report`.
+In Object-Recognition (STL-10 classifier, 10 classes, ImageNet-pretrained backbone), the Mahalanobis score separates 8,000 STL-10 test images from 1,400 images of unrelated Caltech-101 categories with an AUROC of 0.999 ([source](https://github.com/freeknowledge2/Object-Recognition/blob/main/reports/final_test_v2_convnext_t160_oi_v2_s42.json)). That threshold was set with the interpolated quantile. The numbers describe that model and data, not yours. Always check coverage and OOD acceptance on your own held-out data with `abstention_report`.
 
 ## Limits
 
-- Fit statistics on **training** features and choose the temperature and threshold on **validation** data. Reusing the same data inflates every number.
-- A single global temperature fixes overall over-confidence. It does not fix class-specific miscalibration.
+- Fit statistics on **training** features and choose the temperature and threshold on **validation** data. Reusing the same data makes the results look better than they are.
+- A single global temperature fixes overall over-confidence. It does not fix errors that differ between classes or inputs, and it can make an already calibrated model slightly worse when the validation set is small.
 - Mahalanobis scoring assumes roughly class-conditional Gaussian features and a good feature extractor. It can fail on near-OOD data that shares features with the training classes.
 - No input pre-processing or multi-layer ensembling (as in Lee et al., 2018) is included.
 
