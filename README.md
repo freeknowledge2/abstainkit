@@ -1,5 +1,9 @@
 # abstainkit
 
+[![tests](https://github.com/freeknowledge2/abstainkit/actions/workflows/tests.yml/badge.svg)](https://github.com/freeknowledge2/abstainkit/actions/workflows/tests.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
+![Python 3.9+](https://img.shields.io/badge/python-3.9%2B-blue.svg)
+
 Calibrated probabilities and an "I don't know" option for any classifier. Two small, well-tested pieces, NumPy only:
 
 - **Temperature scaling** (`fit_temperature`): one scalar fitted on validation logits so that confidences match accuracy. Includes `ece`, `nll`, `brier` and `reliability_bins`.
