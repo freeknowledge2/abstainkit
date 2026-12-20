@@ -33,12 +33,15 @@ def threshold_for_coverage(scores_in: np.ndarray, coverage: float = 0.95) -> flo
 
     The result is one of the given scores, and ties at ``t`` are all kept. The minimum holds for this sample only. For
     ``n`` new scores of the same continuous distribution the expected coverage is ``ceil(coverage * n) / (n + 1)``,
-    slightly below the target, and it varies from one validation sample to the next.
+    under independent sampling. It may fall on either side of the target.
     """
     s = np.sort(_checks.scores("scores_in", scores_in))
     if not 0.0 < coverage <= 1.0:
         raise ValueError(f"coverage must be in (0, 1], got {coverage}")
-    keep = max(1, int(np.ceil(coverage * len(s) - 1e-9)))              # 1e-9: 0.07 * 100 is 7.000000000000001
+    # Compare attainable fractions directly. Subtracting a tolerance can round a real request down.
+    keep = int(float(coverage) * len(s))
+    if keep / len(s) < coverage:
+        keep += 1
     return float(s[len(s) - keep])
 
 
@@ -52,6 +55,8 @@ def abstention_report(scores_in: np.ndarray, correct_in: np.ndarray, scores_out:
     """Coverage, selective accuracy (accuracy among accepted samples) and OOD acceptance at a given threshold."""
     scores_in, scores_out = _checks.scores("scores_in", scores_in), _checks.scores("scores_out", scores_out)
     correct_in = np.asarray(correct_in)
+    if correct_in.dtype.kind not in "biuf" or not np.isin(correct_in, (0, 1)).all():
+        raise ValueError("correct_in must contain only booleans or 0/1 indicators")
     if correct_in.shape != scores_in.shape:
         raise ValueError(f"correct_in must have one entry per score in scores_in ({len(scores_in)}), got shape {correct_in.shape}")
     if not np.isfinite(threshold):

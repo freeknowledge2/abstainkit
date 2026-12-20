@@ -19,7 +19,7 @@ def softmax(logits: np.ndarray, temperature: float = 1.0) -> np.ndarray:
 
 
 def nll(probs: np.ndarray, y: np.ndarray) -> float:
-    """Mean of ``-ln p`` of the true labels, without clipping: infinite if a true label has probability 0."""
+    """Mean of ``-ln p`` of the true labels, with no lower clipping. Zero probability gives infinity."""
     p, y = _checks.probabilities(probs, y)
     with np.errstate(divide="ignore"):
         return float(-np.log(p[np.arange(len(y)), y]).mean())
@@ -34,7 +34,7 @@ def brier(probs: np.ndarray, y: np.ndarray) -> float:
 def ece(probs: np.ndarray, y: np.ndarray, n_bins: int = 15) -> float:
     """Expected calibration error of the top class with equal-width confidence bins ``(lo, hi]``.
 
-    Finite samples give a positive value even for a perfectly calibrated model.
+    Sampling variability can yield positive ECE even for a perfectly calibrated model.
     """
     bins = reliability_bins(probs, y, n_bins)
     return sum(b["n"] * abs(b["acc"] - b["conf"]) for b in bins if b["n"]) / sum(b["n"] for b in bins)
@@ -45,7 +45,7 @@ def reliability_bins(probs: np.ndarray, y: np.ndarray, n_bins: int = 15) -> list
     p, y = _checks.probabilities(probs, y)
     if n_bins < 1:
         raise ValueError(f"n_bins must be at least 1, got {n_bins}")
-    conf, pred = np.minimum(p.max(axis=1), 1.0), p.argmax(axis=1)      # float32 rounding can give 1 + 1e-7
+    conf, pred = p.max(axis=1), p.argmax(axis=1)
     edges = np.linspace(0.0, 1.0, n_bins + 1)
     out = []
     for lo, hi in zip(edges[:-1], edges[1:]):
@@ -63,14 +63,20 @@ def fit_temperature(logits: np.ndarray, y: np.ndarray, log_range: tuple[float, f
     """Fit a single temperature ``T`` that minimises the NLL of ``softmax(logits / T)``.
 
     Fit on held-out validation logits only. The NLL is unimodal in ``log T``, so a bounded
-    golden-section search is enough and needs no SciPy or PyTorch. The NLL has no finite minimiser when
+    golden-section search is enough and needs no SciPy or PyTorch. If every row has constant logits,
+    the objective is flat and the temperature nearest to 1 within the range is returned. Otherwise the NLL
+    has no finite minimiser when
     every label is predicted correctly (``T`` tends to 0) or when the true logit is on average no larger than the row
     mean (``T`` tends to infinity). Then the result depends on the search range and a ``RuntimeWarning`` is issued.
     """
     logits = _checks.finite("logits", logits, 2)
     y = _checks.labels(y, *logits.shape)
-    if not (np.isfinite(log_range).all() and log_range[0] < log_range[1] and tol > 0):
+    if not (np.isfinite(log_range).all() and log_range[0] < log_range[1] and np.isfinite(tol) and tol > 0):
         raise ValueError(f"log_range must be finite and increasing and tol positive, got {log_range}, {tol}")
+
+    if np.all(logits == logits[:, :1]):
+        warnings.warn("constant logits within rows leave temperature unidentified", RuntimeWarning, stacklevel=2)
+        return float(np.exp(np.clip(0.0, *log_range)))
 
     def loss(log_t: float) -> float:
         z = logits / np.exp(log_t)
@@ -81,7 +87,7 @@ def fit_temperature(logits: np.ndarray, y: np.ndarray, log_range: tuple[float, f
     a, b = log_range
     c, d = b - _GOLDEN * (b - a), a + _GOLDEN * (b - a)
     fc, fd = loss(c), loss(d)
-    while abs(b - a) > tol:
+    while abs(b - a) > tol and a < c < d < b:
         if fc < fd:
             b, d, fd = d, c, fc
             c = b - _GOLDEN * (b - a)

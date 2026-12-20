@@ -38,6 +38,8 @@ class MahalanobisAbstainer:
         """
         features = _checks.finite("features", features, 2)
         y = _checks.labels(y, len(features))
+        if not np.isfinite(eps) or eps < 0:
+            raise ValueError("eps must be finite and nonnegative")
         classes = np.unique(y)
         if not np.array_equal(classes, np.arange(len(classes))):
             raise ValueError("labels must be the integers 0..K-1, each present at least once")

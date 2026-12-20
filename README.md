@@ -54,14 +54,14 @@ A complete runnable example on synthetic data is in [`examples/synthetic_demo.py
 |---|---|
 | `softmax(logits, T)` | Stable softmax of `logits / T` |
 | `fit_temperature(logits, y)` | Temperature that minimises NLL (golden-section search on `log T`) |
-| `ece`, `nll`, `brier`, `reliability_bins` | Calibration metrics. `nll` does not clip: it is `inf` if a true label has probability 0. `brier` sums over classes (0 to 2). `ece` uses bins `(lo, hi]` |
+| `ece`, `nll`, `brier`, `reliability_bins` | Calibration metrics. `nll` is `inf` for a true label with probability 0. Probability metrics tolerate one float32 rounding step above 1 and map that overshoot to 1. `brier` sums over classes (0 to 2). `ece` uses bins `(lo, hi]` |
 | `MahalanobisAbstainer` | `fit`, `score`, `set_threshold`, `abstain`, `below_threshold`, `save`, `load` |
 | `CalibratedAbstainer` | Returns `class`, `probability`, `ood_score`, `abstain`, `probs` per sample |
 | `auroc`, `threshold_for_coverage`, `fpr_at_coverage`, `abstention_report` | Out-of-distribution and selective-prediction metrics |
 
 The score is `-min_c (f - mu_c)^T P (f - mu_c)`, the negative squared Mahalanobis distance to the nearest class mean: higher means more in-distribution. A sample is flagged when `score < threshold`; a score equal to the threshold is accepted. `P` is the pseudo-inverse of the tied covariance, regularised with `1e-6 * I`. The `.npz` layout (`mu`, `P`) is the same one used by the Object-Recognition releases, so those statistics can be loaded directly.
 
-`threshold_for_coverage(scores, c)` returns the largest of the given scores that at least a share `c` of them reaches. That holds for the sample you pass in. With `n` validation samples, the expected coverage on new data from the same distribution is `ceil(c*n)/(n+1)`: 90.5% for `c = 0.95` and `n = 20`, 94.1% for `n = 100`. Single validation sets scatter around that value.
+`threshold_for_coverage(scores, c)` returns the largest of the given scores that at least a share `c` of them reaches. That holds for the sample you pass in. For independent validation and future scores from the same continuous distribution, with `n` validation samples, the expected coverage is `ceil(c*n)/(n+1)`: 90.5% for `c = 0.95` and `n = 20`, 94.1% for `n = 100`. Single validation sets scatter around that value. Ties can change the expectation. For example, constant scores give 100% coverage.
 
 NaN, infinity, mismatched batch sizes or feature dimensions, wrong label or class-name counts and non-positive temperatures raise `ValueError`.
 
@@ -70,6 +70,7 @@ NaN, infinity, mismatched batch sizes or feature dimensions, wrong label or clas
 - `CalibratedAbstainer` raises `RuntimeError` when the abstainer has no threshold. Before, it accepted every sample.
 - `fit` resets `threshold` to `None`. Call `set_threshold` again after refitting.
 - Thresholds keep at least the requested share of the validation sample. Before, they used an interpolated quantile, which kept 9 of 10 scores at 95%. Stored thresholds keep working.
+- Pass Boolean or 0/1 indicators to `abstention_report`. Other correctness values raise `ValueError`.
 - `nll` no longer adds `1e-12` to the probabilities.
 - Invalid input raises `ValueError`. Before, extra logit or feature rows were dropped silently.
 

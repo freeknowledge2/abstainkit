@@ -38,9 +38,10 @@ def probabilities(probs, y) -> tuple[np.ndarray, np.ndarray]:
     """Class probabilities (rows sum to 1 within 1e-3) and matching labels."""
     p = finite("probs", probs, 2)
     y = labels(y, *p.shape)
-    if p.min() < 0 or np.abs(p.sum(axis=1) - 1).max() > 1e-3:
+    if p.min() < 0 or p.max() > 1 + np.finfo(np.float32).eps or np.abs(p.sum(axis=1) - 1).max() > 1e-3:
         raise ValueError("probs must be non-negative and each row must sum to 1")
-    return p, y
+    # Tolerate one float32 rounding step above one, without modifying caller data.
+    return np.minimum(p, 1.0), y
 
 
 def temperature(value) -> float:
