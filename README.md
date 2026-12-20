@@ -1,10 +1,21 @@
 # abstainkit
 
+[![PyPI version](https://img.shields.io/pypi/v/abstainkit.svg?label=PyPI)](https://pypi.org/project/abstainkit/)
 [![tests](https://github.com/freeknowledge2/abstainkit/actions/workflows/tests.yml/badge.svg)](https://github.com/freeknowledge2/abstainkit/actions/workflows/tests.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
 ![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-blue.svg)
 
-Temperature scaling and an "I don't know" option for classifiers that expose logits and a feature vector. NumPy only:
+**abstainkit** is a NumPy library for calibrating classifier probabilities and flagging unfamiliar inputs. It works with logits and feature vectors from a trained model.
+
+## Install
+
+```bash
+python -m pip install abstainkit
+```
+
+[View on PyPI](https://pypi.org/project/abstainkit/) · Python 3.10+ · NumPy 1.22+
+
+## What it does
 
 - **Temperature scaling** (`fit_temperature`): one scalar that minimises the NLL on validation logits. This usually reduces over- or under-confidence; it does not guarantee calibrated probabilities. Includes `ece`, `nll`, `brier` and `reliability_bins`.
 - **Mahalanobis abstention** (`MahalanobisAbstainer`): class means and a tied covariance on penultimate-layer features. Samples whose score is below the threshold are flagged as unknown. The threshold keeps at least a chosen share (for example 95%) of the **validation** samples.
@@ -12,14 +23,6 @@ Temperature scaling and an "I don't know" option for classifiers that expose log
 It is extracted from the deployed pipeline of [Object-Recognition](https://github.com/freeknowledge2/Object-Recognition) (ConvNeXt-Tiny on STL-10). It does not depend on PyTorch, TensorFlow or SciPy.
 
 [Live demo of the original pipeline](https://huggingface.co/spaces/jd73ydjia/stl10-object-recognition)
-
-## Install
-
-[abstainkit on PyPI](https://pypi.org/project/abstainkit/) requires Python 3.10 or later and NumPy 1.22 or later.
-
-```bash
-python -m pip install abstainkit
-```
 
 ## Use
 
