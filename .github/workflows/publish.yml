@@ -1,0 +1,33 @@
+name: Publish abstainkit to PyPI
+
+on:
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  publish:
+    if: github.repository == 'freeknowledge2/abstainkit' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment: pypi
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      # Review the release tag and both digests together for each new version.
+      - name: Fetch and verify the tested GitHub Release files
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir dist
+          gh release download v0.2.0 --repo "$GITHUB_REPOSITORY" --dir dist \
+            --pattern 'abstainkit-0.2.0-py3-none-any.whl' \
+            --pattern 'abstainkit-0.2.0.tar.gz'
+          cd dist
+          sha256sum --strict --check <<'SUMS'
+          a52acba9157b7cff99a7b5863bc67062e6be57ef5e660cc1b6acaca9367b6fc1  abstainkit-0.2.0-py3-none-any.whl
+          57c49df6ec0c5755bedfcda347d1129d1c877ae78f4b7a6d973d2b2009d899ee  abstainkit-0.2.0.tar.gz
+          SUMS
+      - name: Publish the verified files using Trusted Publishing
+        uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
