@@ -13,13 +13,10 @@ It is extracted from the deployed pipeline of [Object-Recognition](https://githu
 
 [Live demo of the original pipeline](https://huggingface.co/spaces/jd73ydjia/stl10-object-recognition)
 
-This file describes the main branch. Version 0.2.0 is not released; the latest release is [0.1.0](https://github.com/freeknowledge2/abstainkit/releases/tag/v0.1.0).
-
 ## Install
 
 ```bash
-pip install git+https://github.com/freeknowledge2/abstainkit@v0.1.0   # latest release
-pip install git+https://github.com/freeknowledge2/abstainkit          # main branch
+pip install git+https://github.com/freeknowledge2/abstainkit@v0.2.0
 ```
 
 ## Use
@@ -49,7 +46,7 @@ ab = MahalanobisAbstainer.load("ood_stats.npz", threshold=-3800.27)
 
 With PyTorch, take the features from the layer before the final linear head and convert with `.detach().cpu().numpy()`.
 
-A complete runnable example on synthetic data is in [`examples/synthetic_demo.py`](examples/synthetic_demo.py).
+A complete runnable example on synthetic data is in [`examples/synthetic_demo.py`](https://github.com/freeknowledge2/abstainkit/blob/v0.2.0/examples/synthetic_demo.py).
 
 ## API
 
@@ -73,16 +70,16 @@ Two functions issue a `RuntimeWarning` when a result should not be used as it is
 - `fit_temperature`: the labels do not determine a temperature, or the search stopped at a limit of `log_range`.
 - `MahalanobisAbstainer.fit`: `eps` is too small for the scale of the features. The score then ignores directions without training variation, and outliers along them are accepted.
 
-See [`CHANGELOG.md`](CHANGELOG.md) for the incompatible changes since 0.1.0.
+**Upgrading from 0.1.0?** Set the threshold after every fit. Calling the predictor without a threshold now raises `RuntimeError`. See the [changelog](https://github.com/freeknowledge2/abstainkit/blob/v0.2.0/CHANGELOG.md) for all incompatible changes.
 
 ## Reference results
 
-In Object-Recognition (STL-10 classifier, 10 classes, ImageNet-pretrained backbone), the Mahalanobis score separates 8,000 STL-10 test images from 1,400 images of unrelated Caltech-101 categories with an AUROC of 0.999 ([source](https://github.com/freeknowledge2/Object-Recognition/blob/main/reports/final_test_v2_convnext_t160_oi_v2_s42.json)). That threshold was set with the interpolated quantile. The numbers describe that model and data, not yours. Always check coverage and OOD acceptance on your own held-out data with `abstention_report`.
+In [Object-Recognition v2](https://github.com/freeknowledge2/Object-Recognition/blob/6910280fdf85b1e7cd343073bfc45c72d0d31f6a/reports/final_test_v2_convnext_t160_oi_v2_s42.json), the Mahalanobis score achieved an AUROC of 0.99936 on 8,000 STL-10 test images and 1,400 images from unrelated Caltech-101 categories. AUROC measures ranking across thresholds. The deployed classifier chose a single operating threshold with the older interpolated quantile. Check coverage and OOD acceptance on your own held-out data with `abstention_report`.
 
 ## Limits
 
 - Fit statistics on **training** features and choose the temperature and threshold on **validation** data. Reusing the same data makes the results look better than they are.
-- A single global temperature fixes overall over-confidence. It does not fix errors that differ between classes or inputs, and it can make an already calibrated model slightly worse when the validation set is small.
+- A single temperature can reduce overall overconfidence. Errors can still vary by class or input, and estimates from small validation sets can make calibration worse.
 - Mahalanobis scoring assumes roughly class-conditional Gaussian features and a good feature extractor. It can fail on near-OOD data that shares features with the training classes.
 - No input pre-processing or multi-layer ensembling (as in Lee et al., 2018) is included.
 

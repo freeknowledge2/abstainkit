@@ -11,9 +11,15 @@ _GOLDEN = (np.sqrt(5.0) - 1.0) / 2.0
 
 
 def _shifted(logits: np.ndarray, temperature: float) -> np.ndarray:
-    """``logits / temperature`` with the row maximum moved to 0. Subtracting first keeps large logits from overflowing."""
+    """Shift before scaling, except where subtracting opposite extremes overflowed."""
     with np.errstate(over="ignore"):
-        return (logits - logits.max(axis=1, keepdims=True)) / temperature
+        top = logits.max(axis=1, keepdims=True)
+        delta = logits - top
+        scaled = delta / temperature
+        if temperature > 1 and np.isneginf(delta).any():
+            rows, cols = np.where(np.isneginf(delta))
+            scaled[rows, cols] = logits[rows, cols] / temperature - top[rows, 0] / temperature
+        return scaled
 
 
 def softmax(logits: np.ndarray, temperature: float = 1.0) -> np.ndarray:
@@ -32,7 +38,9 @@ def nll(probs: np.ndarray, y: np.ndarray) -> float:
 def brier(probs: np.ndarray, y: np.ndarray) -> float:
     """Multi-class Brier score: sum over classes, mean over samples, so the range is 0 to 2."""
     p, y = _checks.probabilities(probs, y)
-    return float(((p - np.eye(p.shape[1])[y]) ** 2).sum(axis=1).mean())
+    residual = p.copy()
+    residual[np.arange(len(y)), y] -= 1.0
+    return float((residual ** 2).sum(axis=1).mean())
 
 
 def ece(probs: np.ndarray, y: np.ndarray, n_bins: int = 15) -> float:
