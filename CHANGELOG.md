@@ -1,11 +1,12 @@
 # Changelog
 
-## Unreleased
+## 0.2.1 (2026-12-20)
 
 ### Changed
 
-- `MahalanobisAbstainer.score` is much faster for long feature vectors (matrix product instead of a three-operand
-  `einsum`). On well-conditioned covariance, scores agree with 0.2.0 within a relative 1e-12.
+- `MahalanobisAbstainer.score` uses BLAS for long feature vectors (matrix product instead of a three-operand
+  `einsum`). In tests with well-conditioned covariance, scores matched 0.2.0 within a relative tolerance of 1e-12.
+  Speed depends on the feature count and BLAS implementation. Short vectors can be slower.
 
 ## 0.2.0 (2026-12-20)
 
