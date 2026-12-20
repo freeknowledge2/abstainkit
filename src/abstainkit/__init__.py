@@ -5,7 +5,7 @@ from .mahalanobis import MahalanobisAbstainer
 from .metrics import abstention_report, auroc, fpr_at_coverage, threshold_for_coverage
 from .predictor import CalibratedAbstainer
 
-__version__ = "0.2.0"
+__version__ = "0.2.1"
 __all__ = [
     "softmax", "fit_temperature", "ece", "nll", "brier", "reliability_bins",
     "MahalanobisAbstainer", "CalibratedAbstainer",

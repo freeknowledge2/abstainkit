@@ -8,6 +8,14 @@
   between two classes, "unknown") and a refusal when the budget cannot be certified.
 - `certify_threshold` and `samples_needed` for using the certification rule on your own confidence scores.
 
+## 0.2.1 (2026-12-20)
+
+### Changed
+
+- `MahalanobisAbstainer.score` uses BLAS for long feature vectors (matrix product instead of a three-operand
+  `einsum`). In tests with well-conditioned covariance, scores matched 0.2.0 within a relative tolerance of 1e-12.
+  Speed depends on the feature count and BLAS implementation. Short vectors can be slower.
+
 ## 0.2.0 (2026-12-20)
 
 ### Incompatible changes
