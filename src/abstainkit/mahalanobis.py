@@ -88,7 +88,8 @@ class MahalanobisAbstainer:
         if features.shape[1] != self.mu.shape[1]:
             raise ValueError(f"features have {features.shape[1]} columns, the fitted statistics have {self.mu.shape[1]}")
         with np.errstate(over="ignore", invalid="ignore"):
-            dist = np.stack([np.einsum("ij,jk,ik->i", features - m, self.P, features - m) for m in self.mu], axis=1)
+            # a matrix product runs in BLAS; the three-operand einsum used in 0.2.0 does not, and is far slower
+            dist = np.stack([(((features - m) @ self.P) * (features - m)).sum(axis=1) for m in self.mu], axis=1)
         scores = _checks.finite("score", -dist.min(axis=1), 1)
         if np.any(scores > 0):
             raise ValueError("negative squared distance: check precision and feature scaling")
