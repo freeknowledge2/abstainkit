@@ -15,8 +15,10 @@ It is extracted from the deployed pipeline of [Object-Recognition](https://githu
 
 ## Install
 
+[abstainkit on PyPI](https://pypi.org/project/abstainkit/) requires Python 3.10 or later and NumPy 1.22 or later.
+
 ```bash
-pip install git+https://github.com/freeknowledge2/abstainkit@v0.2.0
+python -m pip install abstainkit
 ```
 
 ## Use
