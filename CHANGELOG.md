@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+### Added (experimental)
+
+- `Guard`: a certified error budget instead of a hand-picked threshold, with three kinds of answers (a class, "unsure"
+  between two classes, "unknown") and a refusal when the budget cannot be certified.
+- `certify_threshold` and `samples_needed` for using the certification rule on your own confidence scores.
+
 ## 0.2.0 (2026-12-20)
 
 ### Incompatible changes

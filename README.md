@@ -15,6 +15,51 @@ python -m pip install abstainkit
 
 [View on PyPI](https://pypi.org/project/abstainkit/) · Python 3.10+ · NumPy 1.22+
 
+## Give your classifier an error budget (experimental)
+
+**Status: experimental.** The interface may change.
+
+Instead of picking a threshold, say how many wrong answers you accept. `Guard` either certifies that budget on your data or
+refuses and tells you why. Every input then gets one of three replies: a class, "unsure between two classes", or "unknown".
+(Not in the 0.2.0 release on PyPI.)
+
+```python
+from abstainkit import Guard
+
+guard = Guard(max_error=0.05, confidence=0.95)
+guard.fit(train_features, train_labels, tune_logits, tune_features, tune_labels)
+print(guard.certify(logits, features, labels))        # fresh data: CERTIFIED or REFUSED
+for answer in guard(new_logits, new_features):
+    print(answer)                                     # "3", "unsure: 3 or 7", "unknown"
+```
+
+Use three separate data sets: training (class statistics), tuning (temperature, novelty threshold, candidate thresholds)
+and certification. A complete example on synthetic data is in [`examples/certified_demo.py`](examples/certified_demo.py).
+
+**What the certificate says.** With the given confidence over the draw of the certification set, the share of wrong answers
+among the answered inputs, for inputs drawn like that set, is at most `max_error`. The threshold is chosen with the
+Learn-then-Test method ([Angelopoulos et al.](https://arxiv.org/abs/2110.01052)) and exact binomial p-values. Even with no
+error at all, a 5% budget needs 59 answered certification samples, 1% needs 299 and 0.1% needs 2,995.
+
+**What it does not say.**
+- Nothing about data that differ from the certification data. After a change of camera, population or preprocessing,
+  certify again on fresh labelled data.
+- Nothing about single classes or groups. The error is an average, and some classes can be much worse.
+- "unknown" flags inputs far from training data; effectiveness measured on listed sets (below). It can miss unfamiliar
+  inputs that resemble the training classes, and it is not certified to detect anything.
+- One certificate per certification set. Retrying on the same data until it passes would void the promise.
+
+**Listed sets.** One nine-class ConvNeXt-Tiny on CIFAR-10 images, 200 random splits, nominal false-flag rate 5%:
+
+| Set | Images | Flagged |
+|---|---|---|
+| CIFAR-10 frogs (class absent from the model) | 1,000 | 94.8% |
+| Caltech-101, 19 categories absent from the model | 1,400 | 99.8% |
+| Caltech-101, categories the model knows (should not be flagged) | 1,528 | 8.4% |
+
+The methods are established; MAPIE offers risk-controlled abstention too. `Guard` differs in giving a reason for each
+refusal to answer and in needing only NumPy.
+
 ## What it does
 
 - **Temperature scaling** (`fit_temperature`): one scalar that minimises the NLL on validation logits. This usually reduces over- or under-confidence; it does not guarantee calibrated probabilities. Includes `ece`, `nll`, `brier` and `reliability_bins`.
