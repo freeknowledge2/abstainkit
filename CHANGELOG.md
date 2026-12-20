@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.2.0 (not released)
+## 0.2.0 (2026-12-20)
 
 ### Incompatible changes
 
@@ -22,6 +22,9 @@
 ### Fixed
 
 - Logits near the floating-point limit no longer overflow in `softmax` and `fit_temperature`.
+- `softmax` recovers the scaled difference when subtracting opposite extremes overflows.
+- The Mahalanobis scorer rejects empty feature spaces, checks negative eigenvalues against floating-point precision and reports negative squared distances.
+- `brier` no longer allocates a square identity matrix for the class labels.
 - The example fits a temperature to a validation set with errors. The old one had none, so no temperature was optimal.
 
 The statistics and scores for the two Object-Recognition releases are unchanged.

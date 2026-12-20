@@ -18,7 +18,11 @@ def _check_precision(p: np.ndarray) -> None:
     size = np.abs(p).max(initial=0.0)
     if np.abs(p - p.T).max(initial=0.0) > 1e-6 * size:
         raise ValueError("precision must be symmetric")
-    if p.size and np.linalg.eigvalsh(p)[0] < -1e-6 * size:
+    # A fixed 1e-6 relative tolerance can reverse the distance for large features.
+    symmetric = 0.5 * p + 0.5 * p.T
+    eigenvalues = np.linalg.eigvalsh(symmetric)
+    tolerance = 10 * len(p) * np.finfo(np.float64).eps * np.abs(eigenvalues).max()
+    if eigenvalues[0] < -tolerance:
         raise ValueError("precision must not have negative eigenvalues")
 
 
@@ -36,6 +40,8 @@ class MahalanobisAbstainer:
             raise ValueError("mu and precision must be given together")
         if mu is not None:
             mu, precision = _checks.finite("mu", mu, 2), _checks.finite("precision", precision, 2)
+            if 0 in mu.shape:
+                raise ValueError("mu must have at least one class and one feature")
             if precision.shape != (mu.shape[1],) * 2:
                 raise ValueError(f"precision must be {mu.shape[1]} x {mu.shape[1]} to match mu, got {precision.shape}")
             _check_precision(precision)
@@ -55,6 +61,8 @@ class MahalanobisAbstainer:
         and a ``RuntimeWarning`` is issued.
         """
         features = _checks.finite("features", features, 2)
+        if features.shape[1] == 0:
+            raise ValueError("training requires at least one feature")
         y = _checks.labels(y, len(features))
         if not np.isfinite(eps) or eps < 0:
             raise ValueError("eps must be finite and nonnegative")
@@ -81,7 +89,10 @@ class MahalanobisAbstainer:
             raise ValueError(f"features have {features.shape[1]} columns, the fitted statistics have {self.mu.shape[1]}")
         with np.errstate(over="ignore", invalid="ignore"):
             dist = np.stack([np.einsum("ij,jk,ik->i", features - m, self.P, features - m) for m in self.mu], axis=1)
-        return _checks.finite("score", -dist.min(axis=1), 1)
+        scores = _checks.finite("score", -dist.min(axis=1), 1)
+        if np.any(scores > 0):
+            raise ValueError("negative squared distance: check precision and feature scaling")
+        return scores
 
     def set_threshold(self, scores_in: np.ndarray, coverage: float = 0.95) -> float:
         """Set the threshold with :func:`abstainkit.threshold_for_coverage` on **validation** in-distribution scores."""
