@@ -10,11 +10,15 @@ from . import _checks
 _GOLDEN = (np.sqrt(5.0) - 1.0) / 2.0
 
 
+def _shifted(logits: np.ndarray, temperature: float) -> np.ndarray:
+    """``logits / temperature`` with the row maximum moved to 0. Subtracting first keeps large logits from overflowing."""
+    with np.errstate(over="ignore"):
+        return (logits - logits.max(axis=1, keepdims=True)) / temperature
+
+
 def softmax(logits: np.ndarray, temperature: float = 1.0) -> np.ndarray:
     """Row-wise softmax of ``logits / temperature``."""
-    z = _checks.finite("logits", logits, 2) / _checks.temperature(temperature)
-    z = z - z.max(axis=1, keepdims=True)
-    p = np.exp(z)
+    p = np.exp(_shifted(_checks.finite("logits", logits, 2), _checks.temperature(temperature)))
     return p / p.sum(axis=1, keepdims=True)
 
 
@@ -63,11 +67,14 @@ def fit_temperature(logits: np.ndarray, y: np.ndarray, log_range: tuple[float, f
     """Fit a single temperature ``T`` that minimises the NLL of ``softmax(logits / T)``.
 
     Fit on held-out validation logits only. The NLL is unimodal in ``log T``, so a bounded
-    golden-section search is enough and needs no SciPy or PyTorch. If every row has constant logits,
-    the objective is flat and the temperature nearest to 1 within the range is returned. Otherwise the NLL
-    has no finite minimiser when
-    every label is predicted correctly (``T`` tends to 0) or when the true logit is on average no larger than the row
-    mean (``T`` tends to infinity). Then the result depends on the search range and a ``RuntimeWarning`` is issued.
+    golden-section search is enough and needs no SciPy or PyTorch.
+
+    A ``RuntimeWarning`` is issued when the result is not a minimiser of the NLL:
+
+    - Every row has constant logits. The NLL is flat and the temperature nearest to 1 within the range is returned.
+    - Every label is predicted correctly (``T`` tends to 0), or the true logit is on average no larger than the row
+      mean (``T`` tends to infinity). The NLL has no finite minimiser.
+    - The search ends at a limit of ``log_range`` (by default ``T`` from 0.018 to 54.6). A wider range may fit better.
     """
     logits = _checks.finite("logits", logits, 2)
     y = _checks.labels(y, *logits.shape)
@@ -79,8 +86,7 @@ def fit_temperature(logits: np.ndarray, y: np.ndarray, log_range: tuple[float, f
         return float(np.exp(np.clip(0.0, *log_range)))
 
     def loss(log_t: float) -> float:
-        z = logits / np.exp(log_t)
-        z = z - z.max(axis=1, keepdims=True)
+        z = _shifted(logits, np.exp(log_t))
         log_norm = np.log(np.exp(z).sum(axis=1))
         return float((log_norm - z[np.arange(len(y)), y]).mean())
 
@@ -99,5 +105,8 @@ def fit_temperature(logits: np.ndarray, y: np.ndarray, log_range: tuple[float, f
     true = logits[np.arange(len(y)), y]
     if (true == logits.max(axis=1)).all() or (true - logits.mean(axis=1)).mean() <= 0:
         warnings.warn("these validation labels do not determine a temperature: the NLL has no finite minimiser",
+                      RuntimeWarning, stacklevel=2)
+    elif a == log_range[0] or b == log_range[1]:
+        warnings.warn(f"the temperature search ended at a limit of log_range {tuple(log_range)}: widen the range",
                       RuntimeWarning, stacklevel=2)
     return float(np.exp((a + b) / 2.0))

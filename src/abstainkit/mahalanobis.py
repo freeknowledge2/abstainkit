@@ -1,12 +1,25 @@
 """Mahalanobis out-of-distribution score on penultimate-layer features (NumPy only)."""
 from __future__ import annotations
 
+import warnings
 from pathlib import Path
 
 import numpy as np
 
 from . import _checks
 from .metrics import threshold_for_coverage
+
+
+_PINV_RCOND = 1e-15                               # NumPy's default: smaller relative singular values are set to zero
+
+
+def _check_precision(p: np.ndarray) -> None:
+    """A precision matrix is symmetric and has no negative eigenvalue, up to rounding; else distances can be negative."""
+    size = np.abs(p).max(initial=0.0)
+    if np.abs(p - p.T).max(initial=0.0) > 1e-6 * size:
+        raise ValueError("precision must be symmetric")
+    if p.size and np.linalg.eigvalsh(p)[0] < -1e-6 * size:
+        raise ValueError("precision must not have negative eigenvalues")
 
 
 class MahalanobisAbstainer:
@@ -25,6 +38,7 @@ class MahalanobisAbstainer:
             mu, precision = _checks.finite("mu", mu, 2), _checks.finite("precision", precision, 2)
             if precision.shape != (mu.shape[1],) * 2:
                 raise ValueError(f"precision must be {mu.shape[1]} x {mu.shape[1]} to match mu, got {precision.shape}")
+            _check_precision(precision)
         if threshold is not None and not np.isfinite(threshold):
             raise ValueError(f"threshold must be finite, got {threshold}")
         self.mu = mu
@@ -35,6 +49,10 @@ class MahalanobisAbstainer:
         """Estimate class means and the tied precision matrix from **training** features.
 
         A threshold belongs to the statistics it was chosen with, so fitting again resets it to ``None``.
+
+        ``eps`` is added to the diagonal of the covariance. It must not be tiny relative to the largest variance:
+        otherwise the pseudo-inverse drops the directions without training variation, outliers along them go unnoticed,
+        and a ``RuntimeWarning`` is issued.
         """
         features = _checks.finite("features", features, 2)
         y = _checks.labels(y, len(features))
@@ -45,8 +63,14 @@ class MahalanobisAbstainer:
             raise ValueError("labels must be the integers 0..K-1, each present at least once")
         mu = np.stack([features[y == c].mean(axis=0) for c in classes])
         centred = features - mu[y]
-        cov = centred.T @ centred / len(features)
-        self.__init__(mu, np.linalg.pinv(cov + eps * np.eye(cov.shape[0])))
+        with np.errstate(over="ignore", invalid="ignore"):
+            cov = centred.T @ centred / len(features) + eps * np.eye(features.shape[1])
+        cov = _checks.finite("covariance", cov, 2)
+        variances = np.linalg.eigvalsh(cov)
+        if variances[0] <= _PINV_RCOND * variances[-1]:
+            warnings.warn("the covariance is numerically singular: some directions do not affect the score; "
+                          "rescale the features or increase eps", RuntimeWarning, stacklevel=2)
+        self.__init__(mu, np.linalg.pinv(cov, rcond=_PINV_RCOND))
         return self
 
     def score(self, features: np.ndarray) -> np.ndarray:
@@ -72,7 +96,8 @@ class MahalanobisAbstainer:
         """Decision rule on scores from :meth:`score`: True (abstain) where the score is strictly below the threshold."""
         if self.threshold is None or not np.isfinite(self.threshold):
             raise RuntimeError("threshold is not set: call set_threshold() or pass a finite one to the constructor")
-        return np.asarray(scores) < self.threshold
+        scores = np.asarray(scores, dtype=np.float64)
+        return _checks.finite("scores", scores, scores.ndim) < self.threshold
 
     def save(self, path: str | Path) -> None:
         """Save ``mu`` and ``P`` (and the threshold if set) to an ``.npz`` file."""

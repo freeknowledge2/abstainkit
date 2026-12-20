@@ -36,10 +36,11 @@ def threshold_for_coverage(scores_in: np.ndarray, coverage: float = 0.95) -> flo
     under independent sampling. It may fall on either side of the target.
     """
     s = np.sort(_checks.scores("scores_in", scores_in))
+    coverage = float(coverage)                    # a NumPy half or single would round the comparison below
     if not 0.0 < coverage <= 1.0:
         raise ValueError(f"coverage must be in (0, 1], got {coverage}")
     # Compare attainable fractions directly. Subtracting a tolerance can round a real request down.
-    keep = int(float(coverage) * len(s))
+    keep = int(coverage * len(s))
     if keep / len(s) < coverage:
         keep += 1
     return float(s[len(s) - keep])
