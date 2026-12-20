@@ -141,3 +141,14 @@ def test_demo_runs_and_keeps_its_promise(capsys):
     runpy.run_path(str(Path(__file__).parents[1] / "examples" / "certified_demo.py"))
     out = capsys.readouterr().out
     assert "CERTIFIED" in out and "REFUSED" in out and "unknown" in out and "unsure:" in out
+
+def test_no_certificate_when_confidence_rounds_away():
+    for correct in (0, 1):
+        with pytest.raises(ValueError, match="confidence"):
+            certify_threshold([0.9], [1], [0.9], [correct], 0.05, 1e-20)
+
+
+def test_unit_vectors_at_extreme_scales():
+    x = np.array([[1e200, 1e200], [1e-200, 1e-200], [0., 0.]])
+    expected = np.array([[1., 1.], [1., 1.], [0., 0.]]) / np.sqrt(2)
+    np.testing.assert_allclose(Guard()._prepare(x), expected)

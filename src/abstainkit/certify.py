@@ -39,7 +39,7 @@ def binomial_cdf(k: int, n: int, p: float) -> float:
 def samples_needed(max_error: float, confidence: float = 0.95) -> int:
     """Fewest answered certification samples that can support the promise, reached only if none of them is wrong."""
     _check_levels(max_error, confidence)
-    return math.ceil(math.log(1.0 - confidence) / math.log1p(-max_error))
+    return math.ceil(math.log1p(-confidence) / math.log1p(-max_error))
 
 
 def certify_threshold(tune_confidence, tune_correct, cert_confidence, cert_correct, max_error: float,
@@ -75,6 +75,8 @@ def certify_threshold(tune_confidence, tune_correct, cert_confidence, cert_corre
 
 
 def _check_levels(max_error: float, confidence: float) -> None:
+    if 1.0 - float(confidence) == 1.0:
+        raise ValueError("confidence is too small to represent the test level")
     if not (0.0 < max_error < 1.0 and 0.0 < confidence < 1.0):
         raise ValueError(f"max_error and confidence must be between 0 and 1, got {max_error} and {confidence}")
 
@@ -218,6 +220,9 @@ class Guard:
         x = _checks.finite("features", features, 2)
         if not self.normalize:
             return x
+        # Scale before squaring to avoid overflow and underflow.
+        scale = np.max(np.abs(x), axis=1, keepdims=True, initial=0.0)
+        x = np.divide(x, scale, out=np.zeros_like(x), where=scale > 0)
         length = np.linalg.norm(x, axis=1, keepdims=True)
         return np.divide(x, length, out=np.zeros_like(x), where=length > 0)
 
