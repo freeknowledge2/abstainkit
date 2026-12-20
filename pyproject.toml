@@ -1,5 +1,5 @@
 [build-system]
-requires = ["setuptools>=68"]
+requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [project]
@@ -8,13 +8,13 @@ version = "0.2.0"
 description = "Temperature scaling and Mahalanobis abstention: a fitted confidence scale and an 'unknown' option for classifiers"
 readme = "README.md"
 requires-python = ">=3.10"
-license = { text = "MIT" }
+license = "MIT"
+license-files = ["LICENSE"]
 authors = [{ name = "freeknowledge2" }]
 dependencies = ["numpy>=1.22"]
 keywords = ["calibration", "temperature-scaling", "out-of-distribution", "ood-detection", "mahalanobis", "abstention", "pytorch"]
 classifiers = [
   "Programming Language :: Python :: 3",
-  "License :: OSI Approved :: MIT License",
   "Topic :: Scientific/Engineering :: Artificial Intelligence",
 ]
 
@@ -23,6 +23,7 @@ dev = ["pytest"]
 
 [project.urls]
 Homepage = "https://github.com/freeknowledge2/abstainkit"
+Changelog = "https://github.com/freeknowledge2/abstainkit/blob/main/CHANGELOG.md"
 "Reference deployment" = "https://github.com/freeknowledge2/Object-Recognition"
 
 [tool.setuptools.packages.find]

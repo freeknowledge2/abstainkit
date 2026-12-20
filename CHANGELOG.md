@@ -1,0 +1,31 @@
+# Changelog
+
+## 0.2.0 (not released)
+
+### Incompatible changes
+
+- `CalibratedAbstainer` raises `RuntimeError` when the abstainer has no threshold. 0.1.0 accepted every sample.
+- `MahalanobisAbstainer.fit` resets `threshold` to `None`. Call `set_threshold` again after refitting.
+- `threshold_for_coverage` and `set_threshold` return one of the given scores and keep at least the requested share of
+  them. 0.1.0 used an interpolated quantile, which kept 9 of 10 scores at 95%. Thresholds stored in `.npz` files still load.
+- `nll` no longer adds `1e-12` to the probabilities. It is infinite when a true label has probability 0.
+- Invalid input raises `ValueError`. 0.1.0 dropped extra logit or feature rows and accepted NaN scores.
+- `abstention_report` takes Boolean or 0/1 correctness indicators only.
+- A precision matrix must be symmetric without negative eigenvalues.
+
+### Added
+
+- `MahalanobisAbstainer.below_threshold(scores)`: the decision rule on scores that are already computed.
+- `RuntimeWarning` from `fit_temperature` when the labels do not determine a temperature or the search stops at a limit of
+  `log_range`, and from `MahalanobisAbstainer.fit` when `eps` is too small for the scale of the features.
+
+### Fixed
+
+- Logits near the floating-point limit no longer overflow in `softmax` and `fit_temperature`.
+- The example fits a temperature to a validation set with errors. The old one had none, so no temperature was optimal.
+
+The statistics and scores for the two Object-Recognition releases are unchanged.
+
+## 0.1.0 (2026-12-19)
+
+First release: temperature scaling, calibration metrics, Mahalanobis abstention and out-of-distribution metrics.

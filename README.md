@@ -13,10 +13,13 @@ It is extracted from the deployed pipeline of [Object-Recognition](https://githu
 
 [Live demo of the original pipeline](https://huggingface.co/spaces/jd73ydjia/stl10-object-recognition)
 
+This file describes the main branch. Version 0.2.0 is not released; the latest release is [0.1.0](https://github.com/freeknowledge2/abstainkit/releases/tag/v0.1.0).
+
 ## Install
 
 ```bash
-pip install git+https://github.com/freeknowledge2/abstainkit
+pip install git+https://github.com/freeknowledge2/abstainkit@v0.1.0   # latest release
+pip install git+https://github.com/freeknowledge2/abstainkit          # main branch
 ```
 
 ## Use
@@ -34,7 +37,7 @@ ab = MahalanobisAbstainer().fit(train_features, train_labels)
 # 3. Threshold on VALIDATION in-distribution scores: keep at least 95% of them
 ab.set_threshold(ab.score(val_features), coverage=0.95)
 
-# 4. Predict. Raises RuntimeError if step 3 was skipped
+# 4. Predict. From 0.2.0 on, this raises RuntimeError if step 3 was skipped
 predict = CalibratedAbstainer(ab, temperature=T, class_names=class_names)
 for r in predict(test_logits, test_features):
     print(r["class"], r["probability"], r["ood_score"], r["abstain"])
@@ -59,20 +62,18 @@ A complete runnable example on synthetic data is in [`examples/synthetic_demo.py
 | `CalibratedAbstainer` | Returns `class`, `probability`, `ood_score`, `abstain`, `probs` per sample |
 | `auroc`, `threshold_for_coverage`, `fpr_at_coverage`, `abstention_report` | Out-of-distribution and selective-prediction metrics |
 
-The score is `-min_c (f - mu_c)^T P (f - mu_c)`, the negative squared Mahalanobis distance to the nearest class mean: higher means more in-distribution. A sample is flagged when `score < threshold`; a score equal to the threshold is accepted. `P` is the pseudo-inverse of the tied covariance, regularised with `1e-6 * I`. The `.npz` layout (`mu`, `P`) is the same one used by the Object-Recognition releases, so those statistics can be loaded directly.
+The score is `-min_c (f - mu_c)^T P (f - mu_c)`, the negative squared Mahalanobis distance to the nearest class mean: higher means more in-distribution. A sample is flagged when `score < threshold`; a score equal to the threshold is accepted. `P` is the pseudo-inverse of the tied covariance, regularised with `eps * I` (`1e-6` by default). The `.npz` layout (`mu`, `P`) is the same one used by the Object-Recognition releases, so those statistics can be loaded directly.
 
 `threshold_for_coverage(scores, c)` returns the largest of the given scores that at least a share `c` of them reaches. That holds for the sample you pass in. For independent validation and future scores from the same continuous distribution, with `n` validation samples, the expected coverage is `ceil(c*n)/(n+1)`: 90.5% for `c = 0.95` and `n = 20`, 94.1% for `n = 100`. Single validation sets scatter around that value. Ties can change the expectation. For example, constant scores give 100% coverage.
 
-NaN, infinity, mismatched batch sizes or feature dimensions, wrong label or class-name counts and non-positive temperatures raise `ValueError`.
+Invalid input raises `ValueError`: NaN or infinity, mismatched batch sizes or feature dimensions, wrong label or class-name counts, non-positive temperatures, and a precision matrix that is not symmetric or has negative eigenvalues.
 
-### Changes in 0.2.0 (not released yet)
+Two functions issue a `RuntimeWarning` when a result should not be used as it is:
 
-- `CalibratedAbstainer` raises `RuntimeError` when the abstainer has no threshold. Before, it accepted every sample.
-- `fit` resets `threshold` to `None`. Call `set_threshold` again after refitting.
-- Thresholds keep at least the requested share of the validation sample. Before, they used an interpolated quantile, which kept 9 of 10 scores at 95%. Stored thresholds keep working.
-- Pass Boolean or 0/1 indicators to `abstention_report`. Other correctness values raise `ValueError`.
-- `nll` no longer adds `1e-12` to the probabilities.
-- Invalid input raises `ValueError`. Before, extra logit or feature rows were dropped silently.
+- `fit_temperature`: the labels do not determine a temperature, or the search stopped at a limit of `log_range`.
+- `MahalanobisAbstainer.fit`: `eps` is too small for the scale of the features. The score then ignores directions without training variation, and outliers along them are accepted.
+
+See [`CHANGELOG.md`](CHANGELOG.md) for the incompatible changes since 0.1.0.
 
 ## Reference results
 
