@@ -73,7 +73,7 @@ Invalid input raises `ValueError`: NaN or infinity, mismatched batch sizes or fe
 Two functions issue a `RuntimeWarning` when a result should not be used as it is:
 
 - `fit_temperature`: the labels do not determine a temperature, or the search stopped at a limit of `log_range`.
-- `MahalanobisAbstainer.fit`: `eps` is too small for the scale of the features. The score then ignores directions without training variation, and outliers along them are accepted.
+- `MahalanobisAbstainer.fit`: `eps` is too small for the scale of the features. The score may then ignore directions without training variation, and outliers along them can be accepted.
 
 **Upgrading from 0.1.0?** Set the threshold after every fit. Calling the predictor without a threshold now raises `RuntimeError`. See the [changelog](https://github.com/freeknowledge2/abstainkit/blob/v0.2.0/CHANGELOG.md) for all incompatible changes.
 

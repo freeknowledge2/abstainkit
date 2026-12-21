@@ -57,8 +57,8 @@ class MahalanobisAbstainer:
         A threshold belongs to the statistics it was chosen with, so fitting again resets it to ``None``.
 
         ``eps`` is added to the diagonal of the covariance. It must not be tiny relative to the largest variance:
-        otherwise the pseudo-inverse drops the directions without training variation, outliers along them go unnoticed,
-        and a ``RuntimeWarning`` is issued.
+        otherwise the pseudo-inverse can drop the directions without training variation, outliers along them can go
+        unnoticed, and a ``RuntimeWarning`` is issued.
         """
         features = _checks.finite("features", features, 2)
         if features.shape[1] == 0:
@@ -75,8 +75,10 @@ class MahalanobisAbstainer:
             cov = centred.T @ centred / len(features) + eps * np.eye(features.shape[1])
         cov = _checks.finite("covariance", cov, 2)
         variances = np.linalg.eigvalsh(cov)
-        if variances[0] <= _PINV_RCOND * variances[-1]:
-            warnings.warn("the covariance is numerically singular: some directions do not affect the score; "
+        # Eigenvalues carry a rounding error of about d * eps, so a smaller ratio cannot be told from zero.
+        cutoff = max(_PINV_RCOND, len(cov) * np.finfo(np.float64).eps)
+        if variances[0] <= cutoff * variances[-1]:
+            warnings.warn("the covariance is numerically singular: some directions may not affect the score; "
                           "rescale the features or increase eps", RuntimeWarning, stacklevel=2)
         self.__init__(mu, np.linalg.pinv(cov, rcond=_PINV_RCOND))
         return self

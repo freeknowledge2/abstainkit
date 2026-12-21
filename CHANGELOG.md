@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.2.2 (unreleased)
+
+### Fixed
+
+- `MahalanobisAbstainer.fit` warns reliably when `eps` is too small for the scale of the features. The limit was below
+  the rounding error of the eigenvalues, so the warning could be missing while far outliers were accepted. It now also
+  appears in borderline cases whose scores are still usable. Scores and the precision matrix are unchanged.
+
 ## 0.2.1 (2026-12-20)
 
 ### Changed
