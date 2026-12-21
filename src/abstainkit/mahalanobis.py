@@ -115,7 +115,7 @@ class MahalanobisAbstainer:
         return _checks.finite("scores", scores, scores.ndim) < self.threshold
 
     def save(self, path: str | Path) -> None:
-        """Save ``mu`` and ``P`` (and the threshold if set) to an ``.npz`` file."""
+        """Save ``mu`` and ``P`` (and the threshold if set) to an ``.npz`` file. NumPy adds a missing ``.npz`` suffix."""
         self._check_fitted()
         arrays = {"mu": self.mu, "P": self.P}
         if self.threshold is not None:
@@ -124,7 +124,12 @@ class MahalanobisAbstainer:
 
     @classmethod
     def load(cls, path: str | Path, threshold: float | None = None) -> "MahalanobisAbstainer":
-        """Load an ``.npz`` with keys ``mu`` and ``P``. The file layout matches the Object-Recognition releases."""
+        """Load an ``.npz`` with keys ``mu`` and ``P``. The file layout matches the Object-Recognition releases.
+
+        If ``path`` does not exist, ``path`` with ``.npz`` added is tried, because :meth:`save` adds a missing suffix.
+        """
+        if isinstance(path, (str, Path)) and not Path(path).is_file() and Path(f"{path}.npz").is_file():
+            path = f"{path}.npz"
         with np.load(path) as data:
             missing = [k for k in ("mu", "P") if k not in data.files]
             if missing:

@@ -12,6 +12,8 @@
   unchanged.
 - `MahalanobisAbstainer(mu, precision)` copies both arrays. Changing them afterwards used to change the scores and
   bypass the check of the precision matrix.
+- `MahalanobisAbstainer.load` accepts the path given to `save` when it has no `.npz` suffix. NumPy adds the suffix on
+  saving, so `load("stats")` did not find `stats.npz`. A file with the exact name still comes first.
 
 ## 0.2.1 (2026-12-20)
 

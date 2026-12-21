@@ -70,3 +70,22 @@ def test_detector_keeps_its_own_copy_of_the_statistics():
     mu += 5.0
     precision *= -1.0                                                    # would not pass the constructor check
     assert m.score(x) == [-3.0]
+
+
+# ---- 4. save and load with a path that has no .npz suffix
+@pytest.mark.parametrize("name", ["stats", "ood.v1"])
+@pytest.mark.parametrize("kind", [str, Path])
+def test_load_accepts_the_same_path_as_save(tmp_path, name, kind):
+    path = kind(tmp_path / name)
+    MahalanobisAbstainer([[0.0]], [[1.0]], threshold=-2.5).save(path)    # NumPy writes <name>.npz
+    assert MahalanobisAbstainer.load(path).threshold == -2.5
+
+
+def test_exact_file_wins_over_the_added_suffix(tmp_path):
+    path = tmp_path / "stats"
+    MahalanobisAbstainer([[0.0]], [[1.0]], threshold=-1.0).save(path)
+    assert MahalanobisAbstainer.load(path).threshold == -1.0             # only stats.npz exists
+    with open(path, "wb") as f:                                          # now a file without a suffix exists too
+        np.savez(f, mu=[[0.0]], P=[[1.0]], threshold=-9.0)
+    assert MahalanobisAbstainer.load(path).threshold == -9.0
+    assert MahalanobisAbstainer.load(tmp_path / "stats.npz").threshold == -1.0
