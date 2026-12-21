@@ -40,3 +40,24 @@ def test_outlier_is_not_silently_accepted_for_any_rotation():
         if not caught and score > -100.0:                                # the exact value is about -1e19
             silent.append(seed)
     assert silent == []
+
+
+# ---- 2. fit_temperature with a very wide log_range
+@pytest.fixture
+def sampled():
+    rng = np.random.default_rng(1)
+    z = rng.normal(size=(500, 4)) * 3
+    return z, (z / 2 + rng.gumbel(size=z.shape)).argmax(1)               # the best temperature is about 2
+
+
+@pytest.mark.parametrize("log_range", [(-4, 200), (-4, 700)])
+def test_wide_log_range_finds_the_same_temperature(sampled, log_range):
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        assert fit_temperature(*sampled, log_range=log_range) == pytest.approx(fit_temperature(*sampled), rel=1e-5)
+
+
+@pytest.mark.parametrize("log_range", [(-1000, 1000), (-4, 710), (-800, 4)])
+def test_log_range_must_give_positive_finite_temperatures(sampled, log_range):
+    with pytest.raises(ValueError, match="log_range"):
+        fit_temperature(*sampled, log_range=log_range)
