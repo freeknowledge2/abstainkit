@@ -14,6 +14,8 @@
   bypass the check of the precision matrix.
 - `MahalanobisAbstainer.load` accepts the path given to `save` when it has no `.npz` suffix. NumPy adds the suffix on
   saving, so `load("stats")` did not find `stats.npz`. A file with the exact name still comes first.
+- The README example no longer replaces the saved threshold with the one of another model, and its links point to the
+  current version.
 
 ## 0.2.1 (2026-12-20)
 

@@ -89,3 +89,24 @@ def test_exact_file_wins_over_the_added_suffix(tmp_path):
         np.savez(f, mu=[[0.0]], P=[[1.0]], threshold=-9.0)
     assert MahalanobisAbstainer.load(path).threshold == -9.0
     assert MahalanobisAbstainer.load(tmp_path / "stats.npz").threshold == -1.0
+
+
+# ---- 5. README
+def test_readme_links_point_to_this_version():
+    readme = (ROOT / "README.md").read_text(encoding="utf8")
+    assert set(re.findall(r"/abstainkit/blob/v([^/]+)/", readme)) == {abstainkit.__version__}
+
+
+def test_readme_example_keeps_the_saved_threshold(tmp_path, monkeypatch, capsys):
+    readme = (ROOT / "README.md").read_text(encoding="utf8")
+    example, = (code for code in re.findall(r"```python\n(.*?)```", readme, re.S) if "ab.save(" in code)
+    rng = np.random.default_rng(0)
+    labels = np.arange(120) % 3
+    features = rng.normal(size=(120, 5)) + 4 * labels[:, None]
+    logits = 2 * np.eye(3)[labels] + rng.normal(size=(120, 3))
+    names = {"train_features": features, "train_labels": labels, "val_features": features, "val_logits": logits,
+             "val_labels": labels, "test_logits": logits[:2], "test_features": features[:2], "class_names": list("abc")}
+    monkeypatch.chdir(tmp_path)
+    exec(example, names)
+    with np.load("ood_stats.npz") as saved:
+        assert names["ab"].threshold == float(saved["threshold"])
