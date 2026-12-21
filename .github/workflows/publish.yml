@@ -21,13 +21,13 @@ jobs:
         run: |
           set -euo pipefail
           mkdir dist
-          gh release download v0.2.1 --repo "$GITHUB_REPOSITORY" --dir dist \
-            --pattern 'abstainkit-0.2.1-py3-none-any.whl' \
-            --pattern 'abstainkit-0.2.1.tar.gz'
+          gh release download v0.2.2 --repo "$GITHUB_REPOSITORY" --dir dist \
+            --pattern 'abstainkit-0.2.2-py3-none-any.whl' \
+            --pattern 'abstainkit-0.2.2.tar.gz'
           cd dist
           sha256sum --strict --check <<'SUMS'
-          125772ef7fa28ca269272650c8a2163e57d30f9f881e41da4b7cf7f01ebbe99c  abstainkit-0.2.1-py3-none-any.whl
-          44e555ba28edb28e94e804d2605bce19e93e44405a2dbabcdb01c38a67e41524  abstainkit-0.2.1.tar.gz
+          d0e3bfe570ab72022a4c8ef904495acd12795a7e4fb61799c7f71e5cfe9cea4f  abstainkit-0.2.2-py3-none-any.whl
+          6ba90f0c4f0daa503beb384935d319c14b3574f682e68b4e228f8a189c24d592  abstainkit-0.2.2.tar.gz
           SUMS
       - name: Publish the verified files using Trusted Publishing
         uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
