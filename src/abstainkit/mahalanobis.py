@@ -45,6 +45,7 @@ class MahalanobisAbstainer:
             if precision.shape != (mu.shape[1],) * 2:
                 raise ValueError(f"precision must be {mu.shape[1]} x {mu.shape[1]} to match mu, got {precision.shape}")
             _check_precision(precision)
+            mu, precision = mu.copy(), precision.copy()       # later changes to the given arrays must not reach the score
         if threshold is not None and not np.isfinite(threshold):
             raise ValueError(f"threshold must be finite, got {threshold}")
         self.mu = mu

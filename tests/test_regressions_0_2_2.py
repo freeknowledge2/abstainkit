@@ -61,3 +61,12 @@ def test_wide_log_range_finds_the_same_temperature(sampled, log_range):
 def test_log_range_must_give_positive_finite_temperatures(sampled, log_range):
     with pytest.raises(ValueError, match="log_range"):
         fit_temperature(*sampled, log_range=log_range)
+
+
+# ---- 3. statistics given to the constructor
+def test_detector_keeps_its_own_copy_of_the_statistics():
+    mu, precision, x = np.zeros((2, 3)), np.eye(3), np.ones((1, 3))
+    m = MahalanobisAbstainer(mu, precision)
+    mu += 5.0
+    precision *= -1.0                                                    # would not pass the constructor check
+    assert m.score(x) == [-3.0]

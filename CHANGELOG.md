@@ -10,6 +10,8 @@
 - `fit_temperature` no longer returns a huge or infinite temperature for a very wide `log_range`, such as `(-4, 200)`.
   A range whose limits are not positive finite temperatures raises `ValueError`. Results for the default range are
   unchanged.
+- `MahalanobisAbstainer(mu, precision)` copies both arrays. Changing them afterwards used to change the scores and
+  bypass the check of the precision matrix.
 
 ## 0.2.1 (2026-12-20)
 
