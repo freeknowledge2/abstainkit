@@ -45,6 +45,7 @@ class MahalanobisAbstainer:
             if precision.shape != (mu.shape[1],) * 2:
                 raise ValueError(f"precision must be {mu.shape[1]} x {mu.shape[1]} to match mu, got {precision.shape}")
             _check_precision(precision)
+            mu, precision = mu.copy(), precision.copy()       # later changes to the given arrays must not reach the score
         if threshold is not None and not np.isfinite(threshold):
             raise ValueError(f"threshold must be finite, got {threshold}")
         self.mu = mu
@@ -57,8 +58,8 @@ class MahalanobisAbstainer:
         A threshold belongs to the statistics it was chosen with, so fitting again resets it to ``None``.
 
         ``eps`` is added to the diagonal of the covariance. It must not be tiny relative to the largest variance:
-        otherwise the pseudo-inverse drops the directions without training variation, outliers along them go unnoticed,
-        and a ``RuntimeWarning`` is issued.
+        otherwise the pseudo-inverse can drop the directions without training variation, outliers along them can go
+        unnoticed, and a ``RuntimeWarning`` is issued.
         """
         features = _checks.finite("features", features, 2)
         if features.shape[1] == 0:
@@ -75,8 +76,10 @@ class MahalanobisAbstainer:
             cov = centred.T @ centred / len(features) + eps * np.eye(features.shape[1])
         cov = _checks.finite("covariance", cov, 2)
         variances = np.linalg.eigvalsh(cov)
-        if variances[0] <= _PINV_RCOND * variances[-1]:
-            warnings.warn("the covariance is numerically singular: some directions do not affect the score; "
+        # Eigenvalues carry a rounding error of about d * eps, so a smaller ratio cannot be told from zero.
+        cutoff = max(_PINV_RCOND, len(cov) * np.finfo(np.float64).eps)
+        if variances[0] <= cutoff * variances[-1]:
+            warnings.warn("the covariance is numerically singular: some directions may not affect the score; "
                           "rescale the features or increase eps", RuntimeWarning, stacklevel=2)
         self.__init__(mu, np.linalg.pinv(cov, rcond=_PINV_RCOND))
         return self
@@ -112,7 +115,7 @@ class MahalanobisAbstainer:
         return _checks.finite("scores", scores, scores.ndim) < self.threshold
 
     def save(self, path: str | Path) -> None:
-        """Save ``mu`` and ``P`` (and the threshold if set) to an ``.npz`` file."""
+        """Save ``mu`` and ``P`` (and the threshold if set) to an ``.npz`` file. NumPy adds a missing ``.npz`` suffix."""
         self._check_fitted()
         arrays = {"mu": self.mu, "P": self.P}
         if self.threshold is not None:
@@ -121,7 +124,12 @@ class MahalanobisAbstainer:
 
     @classmethod
     def load(cls, path: str | Path, threshold: float | None = None) -> "MahalanobisAbstainer":
-        """Load an ``.npz`` with keys ``mu`` and ``P``. The file layout matches the Object-Recognition releases."""
+        """Load an ``.npz`` with keys ``mu`` and ``P``. The file layout matches the Object-Recognition releases.
+
+        If ``path`` does not exist, ``path`` with ``.npz`` added is tried, because :meth:`save` adds a missing suffix.
+        """
+        if isinstance(path, (str, Path)) and not Path(path).is_file() and Path(f"{path}.npz").is_file():
+            path = f"{path}.npz"
         with np.load(path) as data:
             missing = [k for k in ("mu", "P") if k not in data.files]
             if missing:

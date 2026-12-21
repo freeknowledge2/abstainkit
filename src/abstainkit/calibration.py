@@ -75,7 +75,8 @@ def fit_temperature(logits: np.ndarray, y: np.ndarray, log_range: tuple[float, f
     """Fit a single temperature ``T`` that minimises the NLL of ``softmax(logits / T)``.
 
     Fit on held-out validation logits only. The NLL is unimodal in ``log T``, so a bounded
-    golden-section search is enough and needs no SciPy or PyTorch.
+    golden-section search is enough and needs no SciPy or PyTorch. Temperatures more than ``exp(20)`` times the
+    largest logit difference are not searched, because the NLL is constant there up to rounding.
 
     A ``RuntimeWarning`` is issued when the result is not a minimiser of the NLL:
 
@@ -88,6 +89,10 @@ def fit_temperature(logits: np.ndarray, y: np.ndarray, log_range: tuple[float, f
     y = _checks.labels(y, *logits.shape)
     if not (np.isfinite(log_range).all() and log_range[0] < log_range[1] and np.isfinite(tol) and tol > 0):
         raise ValueError(f"log_range must be finite and increasing and tol positive, got {log_range}, {tol}")
+    with np.errstate(over="ignore", under="ignore"):
+        limits = np.exp(np.asarray(log_range, dtype=np.float64))
+    if not (limits[0] > 0 and np.isfinite(limits[1])):
+        raise ValueError(f"log_range must give positive finite temperatures, got {log_range}")
 
     if np.all(logits == logits[:, :1]):
         warnings.warn("constant logits within rows leave temperature unidentified", RuntimeWarning, stacklevel=2)
@@ -99,6 +104,12 @@ def fit_temperature(logits: np.ndarray, y: np.ndarray, log_range: tuple[float, f
         return float((log_norm - z[np.arange(len(y)), y]).mean())
 
     a, b = log_range
+    with np.errstate(over="ignore"):
+        spread = (logits.max(axis=1) - logits.min(axis=1)).max()
+    # Far above the spread of the logits the NLL is constant up to rounding, and the search would lose its direction.
+    if np.isfinite(spread) and a < np.log(spread) + 20.0 < b:
+        b = np.log(spread) + 20.0
+    upper = b
     c, d = b - _GOLDEN * (b - a), a + _GOLDEN * (b - a)
     fc, fd = loss(c), loss(d)
     while abs(b - a) > tol and a < c < d < b:
@@ -114,7 +125,7 @@ def fit_temperature(logits: np.ndarray, y: np.ndarray, log_range: tuple[float, f
     if (true == logits.max(axis=1)).all() or (true - logits.mean(axis=1)).mean() <= 0:
         warnings.warn("these validation labels do not determine a temperature: the NLL has no finite minimiser",
                       RuntimeWarning, stacklevel=2)
-    elif a == log_range[0] or b == log_range[1]:
+    elif a == log_range[0] or b == upper:
         warnings.warn(f"the temperature search ended at a limit of log_range {tuple(log_range)}: widen the range",
                       RuntimeWarning, stacklevel=2)
     return float(np.exp((a + b) / 2.0))

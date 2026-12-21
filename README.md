@@ -46,12 +46,14 @@ for r in predict(test_logits, test_features):
 
 # Optional: save and reload the statistics
 ab.save("ood_stats.npz")                       # keys: mu, P (and threshold)
-ab = MahalanobisAbstainer.load("ood_stats.npz", threshold=-3800.27)
+ab = MahalanobisAbstainer.load("ood_stats.npz")
 ```
+
+`load(path, threshold=...)` replaces the stored threshold. Use it for files without one, such as the Object-Recognition statistics. A threshold is only valid for the statistics and validation scores it was chosen with.
 
 With PyTorch, take the features from the layer before the final linear head and convert with `.detach().cpu().numpy()`.
 
-A complete runnable example on synthetic data is in [`examples/synthetic_demo.py`](https://github.com/freeknowledge2/abstainkit/blob/v0.2.0/examples/synthetic_demo.py).
+A complete runnable example on synthetic data is in [`examples/synthetic_demo.py`](https://github.com/freeknowledge2/abstainkit/blob/v0.2.2/examples/synthetic_demo.py).
 
 ## API
 
@@ -73,9 +75,9 @@ Invalid input raises `ValueError`: NaN or infinity, mismatched batch sizes or fe
 Two functions issue a `RuntimeWarning` when a result should not be used as it is:
 
 - `fit_temperature`: the labels do not determine a temperature, or the search stopped at a limit of `log_range`.
-- `MahalanobisAbstainer.fit`: `eps` is too small for the scale of the features. The score then ignores directions without training variation, and outliers along them are accepted.
+- `MahalanobisAbstainer.fit`: `eps` is too small for the scale of the features. The score may then ignore directions without training variation, and outliers along them can be accepted.
 
-**Upgrading from 0.1.0?** Set the threshold after every fit. Calling the predictor without a threshold now raises `RuntimeError`. See the [changelog](https://github.com/freeknowledge2/abstainkit/blob/v0.2.0/CHANGELOG.md) for all incompatible changes.
+**Upgrading from 0.1.0?** Set the threshold after every fit. Calling the predictor without a threshold now raises `RuntimeError`. See the [changelog](https://github.com/freeknowledge2/abstainkit/blob/v0.2.2/CHANGELOG.md) for all incompatible changes.
 
 ## Reference results
 

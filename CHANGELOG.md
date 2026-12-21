@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.2.2 (2026-12-21)
+
+### Fixed
+
+- `MahalanobisAbstainer.fit` warns reliably when `eps` is too small for the scale of the features. The limit was below
+  the rounding error of the eigenvalues, so the warning could be missing while far outliers were accepted. It now also
+  appears in borderline cases whose scores are still usable. Scores and the precision matrix are unchanged.
+- `fit_temperature` no longer returns a huge or infinite temperature for a very wide `log_range`, such as `(-4, 200)`.
+  A range whose limits are not positive finite temperatures raises `ValueError`. Results for the default range are
+  unchanged.
+- `MahalanobisAbstainer(mu, precision)` copies both arrays. Changing them afterwards used to change the scores and
+  bypass the check of the precision matrix.
+- `MahalanobisAbstainer.load` accepts the path given to `save` when it has no `.npz` suffix. NumPy adds the suffix on
+  saving, so `load("stats")` did not find `stats.npz`. A file with the exact name still comes first.
+- The README example no longer replaces the saved threshold with the one of another model, and its links point to the
+  current version.
+
 ## 0.2.1 (2026-12-20)
 
 ### Changed
