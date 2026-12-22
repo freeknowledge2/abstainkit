@@ -95,6 +95,7 @@ def test_exact_file_wins_over_the_added_suffix(tmp_path):
 def test_readme_links_point_to_this_version():
     readme = (ROOT / "README.md").read_text(encoding="utf8")
     assert set(re.findall(r"/abstainkit/blob/v([^/]+)/", readme)) == {abstainkit.__version__}
+    assert re.findall(r"/badge/PyPI-v([^/]+)-orange\.svg", readme) == [abstainkit.__version__]
 
 
 def test_readme_example_keeps_the_saved_threshold(tmp_path, monkeypatch, capsys):
