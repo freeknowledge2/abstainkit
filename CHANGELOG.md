@@ -2,6 +2,8 @@
 
 ## 0.2.3 (2026-12-22)
 
+The code, tests and documentation changes in this release were prepared with AI assistance.
+
 ### Fixed
 
 - `abstention_report` raises `ValueError` instead of `TypeError` when the threshold is `None`.
