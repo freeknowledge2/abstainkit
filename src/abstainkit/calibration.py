@@ -1,6 +1,7 @@
 """Temperature scaling and calibration metrics (NumPy only)."""
 from __future__ import annotations
 
+import operator
 import warnings
 
 import numpy as np
@@ -55,6 +56,10 @@ def ece(probs: np.ndarray, y: np.ndarray, n_bins: int = 15) -> float:
 def reliability_bins(probs: np.ndarray, y: np.ndarray, n_bins: int = 15) -> list[dict]:
     """Per-bin accuracy and mean confidence, for plotting reliability diagrams."""
     p, y = _checks.probabilities(probs, y)
+    try:
+        n_bins = operator.index(n_bins)
+    except TypeError:
+        raise ValueError(f"n_bins must be an integer, got {n_bins!r}") from None
     if n_bins < 1:
         raise ValueError(f"n_bins must be at least 1, got {n_bins}")
     conf, pred = p.max(axis=1), p.argmax(axis=1)

@@ -5,6 +5,7 @@
 ### Fixed
 
 - `abstention_report` raises `ValueError` instead of `TypeError` when the threshold is `None`.
+- `reliability_bins` and `ece` raise `ValueError` instead of `TypeError` when `n_bins` is not an integer, such as `10.0`.
 
 ## 0.2.2 (2026-12-21)
 
