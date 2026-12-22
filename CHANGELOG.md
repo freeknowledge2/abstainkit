@@ -6,6 +6,9 @@
 
 - `abstention_report` raises `ValueError` instead of `TypeError` when the threshold is `None`.
 - `reliability_bins` and `ece` raise `ValueError` instead of `TypeError` when `n_bins` is not an integer, such as `10.0`.
+- `fit_temperature` no longer issues false warnings when logits are near the floating-point limit (about 1e308). A single
+  row of such logits was enough. Fitted temperatures are unchanged. When the true logit equals the row mean on average,
+  the warning can change from the one about `log_range` to the correct one about a missing minimiser.
 
 ## 0.2.2 (2026-12-21)
 

@@ -106,7 +106,8 @@ def fit_temperature(logits: np.ndarray, y: np.ndarray, log_range: tuple[float, f
     def loss(log_t: float) -> float:
         z = _shifted(logits, np.exp(log_t))
         log_norm = np.log(np.exp(z).sum(axis=1))
-        return float((log_norm - z[np.arange(len(y)), y]).mean())
+        with np.errstate(over="ignore"):
+            return float((log_norm - z[np.arange(len(y)), y]).mean())
 
     a, b = log_range
     with np.errstate(over="ignore"):
@@ -126,8 +127,10 @@ def fit_temperature(logits: np.ndarray, y: np.ndarray, log_range: tuple[float, f
             a, c, fc = c, d, fd
             d = a + _GOLDEN * (b - a)
             fd = loss(d)
-    true = logits[np.arange(len(y)), y]
-    if (true == logits.max(axis=1)).all() or (true - logits.mean(axis=1)).mean() <= 0:
+    # Only the sign of the mean matters below, and sums of logits near the float64 limit would overflow.
+    unit = np.ldexp(logits, -np.frexp(np.abs(logits).max())[1])
+    true = np.arange(len(y)), y
+    if (logits[true] == logits.max(axis=1)).all() or (unit[true][:, None] - unit).mean() <= 0:
         warnings.warn("these validation labels do not determine a temperature: the NLL has no finite minimiser",
                       RuntimeWarning, stacklevel=2)
     elif a == log_range[0] or b == upper:
