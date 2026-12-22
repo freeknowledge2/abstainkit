@@ -110,13 +110,13 @@ Which score is better depends on what you want to catch. Lower is better in ever
 | Errors among the 90% accepted | STL-10 | 0.19% | **0.09%** |
 | Unknown images accepted at 95% coverage | Caltech-101, unrelated categories | 4.3% | **0.07%** |
 
-- **Digits:** MSP gave fewer errors in all 30 comparisons (2 datasets, 3 classifiers, 5 splits). They share test sets, so they are not 30 independent results. The distance used raw input features, not network features.
-- **CIFAR-10 and STL-10:** Object-Recognition v2, averages of 200 random splits. This was an exploratory analysis of images used in earlier tests.
+- **Digits:** MSP gave fewer errors in all 30 comparisons (2 datasets, 3 classifiers, 5 splits). They share test sets, so they are not 30 independent results. The distance used raw input features, not network features. Script: [`examples/digits_msp_vs_mahalanobis.py`](https://github.com/freeknowledge2/abstainkit/blob/main/examples/digits_msp_vs_mahalanobis.py).
+- **CIFAR-10 and STL-10:** Object-Recognition v2, averages of 200 random splits. Exploratory, on images used in earlier tests; scripts not published.
 - **Caltech-101:** from the report linked above, 60 and 1 of 1,400 images. MSP is taken after temperature scaling.
 
-The scripts for the first three rows are not published. Jaeger et al. (2023) also found MSP hard to beat at detecting errors, except when new classes appear. Start with MSP for likely errors and add the Mahalanobis score for inputs unlike the training classes.
+Jaeger et al. (2023) also found MSP hard to beat at detecting errors, except when new classes appear. Start with MSP for likely errors and add the Mahalanobis score for inputs unlike the training classes.
 
-<!-- TODO: before the next release, publish these scripts in examples/ or remove the three rows. -->
+<!-- TODO: publish the CIFAR-10 and STL-10 scripts or remove both rows. -->
 
 ## Limits
 
