@@ -60,7 +60,7 @@ def abstention_report(scores_in: np.ndarray, correct_in: np.ndarray, scores_out:
         raise ValueError("correct_in must contain only booleans or 0/1 indicators")
     if correct_in.shape != scores_in.shape:
         raise ValueError(f"correct_in must have one entry per score in scores_in ({len(scores_in)}), got shape {correct_in.shape}")
-    if not np.isfinite(threshold):
+    if threshold is None or not np.isfinite(threshold):
         raise ValueError(f"threshold must be finite, got {threshold}")
     keep = scores_in >= threshold
     return {

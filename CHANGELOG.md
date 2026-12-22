@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.3 (unreleased)
+
+### Fixed
+
+- `abstention_report` raises `ValueError` instead of `TypeError` when the threshold is `None`.
+
 ## 0.2.2 (2026-12-21)
 
 ### Fixed
