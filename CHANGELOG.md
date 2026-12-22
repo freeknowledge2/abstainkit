@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.2.4 (2026-12-22)
+
+Documentation only. The library code is the same as in 0.2.3.
+
+- The README states that the `abstain` flag of `CalibratedAbstainer` depends only on the Mahalanobis distance, and shows
+  how to abstain on low confidence with `threshold_for_coverage`.
+- The README compares the Mahalanobis score with the maximum softmax probability (MSP), including the cases where MSP is
+  better, and reports how often temperature scaling lowered the NLL.
+- `examples/digits_msp_vs_mahalanobis.py` reproduces the digit results. It needs scikit-learn.
+
 ## 0.2.3 (2026-12-22)
 
 The code, tests and documentation changes in this release were prepared with AI assistance.

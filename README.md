@@ -53,7 +53,7 @@ ab = MahalanobisAbstainer.load("ood_stats.npz")
 
 With PyTorch, take the features from the layer before the final linear head and convert with `.detach().cpu().numpy()`.
 
-A complete runnable example on synthetic data is in [`examples/synthetic_demo.py`](https://github.com/freeknowledge2/abstainkit/blob/v0.2.3/examples/synthetic_demo.py).
+A complete runnable example on synthetic data is in [`examples/synthetic_demo.py`](https://github.com/freeknowledge2/abstainkit/blob/v0.2.4/examples/synthetic_demo.py).
 
 ### Abstaining on low confidence
 
@@ -93,7 +93,7 @@ Two functions issue a `RuntimeWarning` when a result should not be used as it is
 - `fit_temperature`: the labels do not determine a temperature, or the search stopped at a limit of `log_range`.
 - `MahalanobisAbstainer.fit`: `eps` is too small for the scale of the features. The score may then ignore directions without training variation, and outliers along them can be accepted.
 
-**Upgrading from 0.1.0?** Set the threshold after every fit. Calling the predictor without a threshold now raises `RuntimeError`. See the [changelog](https://github.com/freeknowledge2/abstainkit/blob/v0.2.3/CHANGELOG.md) for all incompatible changes.
+**Upgrading from 0.1.0?** Set the threshold after every fit. Calling the predictor without a threshold now raises `RuntimeError`. See the [changelog](https://github.com/freeknowledge2/abstainkit/blob/v0.2.4/CHANGELOG.md) for all incompatible changes.
 
 ## Reference results
 
@@ -110,7 +110,7 @@ Which score is better depends on what you want to catch. Lower is better in ever
 | Errors among the 90% accepted | STL-10 | 0.19% | **0.09%** |
 | Unknown images accepted at 95% coverage | Caltech-101, unrelated categories | 4.3% | **0.07%** |
 
-- **Digits:** MSP gave fewer errors in all 30 comparisons (2 datasets, 3 classifiers, 5 splits). They share test sets, so they are not 30 independent results. The distance used raw input features, not network features. Script: [`examples/digits_msp_vs_mahalanobis.py`](https://github.com/freeknowledge2/abstainkit/blob/main/examples/digits_msp_vs_mahalanobis.py).
+- **Digits:** MSP gave fewer errors in all 30 comparisons (2 datasets, 3 classifiers, 5 splits). They share test sets, so they are not 30 independent results. The distance used raw input features, not network features. Script: [`examples/digits_msp_vs_mahalanobis.py`](https://github.com/freeknowledge2/abstainkit/blob/v0.2.4/examples/digits_msp_vs_mahalanobis.py).
 - **CIFAR-10 and STL-10:** Object-Recognition v2, averages of 200 random splits. Exploratory, on images used in earlier tests; scripts not published.
 - **Caltech-101:** from the report linked above, 60 and 1 of 1,400 images. MSP is taken after temperature scaling.
 
