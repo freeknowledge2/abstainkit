@@ -53,7 +53,7 @@ ab = MahalanobisAbstainer.load("ood_stats.npz")
 
 With PyTorch, take the features from the layer before the final linear head and convert with `.detach().cpu().numpy()`.
 
-A complete runnable example on synthetic data is in [`examples/synthetic_demo.py`](https://github.com/freeknowledge2/abstainkit/blob/v0.2.2/examples/synthetic_demo.py).
+A complete runnable example on synthetic data is in [`examples/synthetic_demo.py`](https://github.com/freeknowledge2/abstainkit/blob/v0.2.3/examples/synthetic_demo.py).
 
 ## API
 
@@ -77,7 +77,7 @@ Two functions issue a `RuntimeWarning` when a result should not be used as it is
 - `fit_temperature`: the labels do not determine a temperature, or the search stopped at a limit of `log_range`.
 - `MahalanobisAbstainer.fit`: `eps` is too small for the scale of the features. The score may then ignore directions without training variation, and outliers along them can be accepted.
 
-**Upgrading from 0.1.0?** Set the threshold after every fit. Calling the predictor without a threshold now raises `RuntimeError`. See the [changelog](https://github.com/freeknowledge2/abstainkit/blob/v0.2.2/CHANGELOG.md) for all incompatible changes.
+**Upgrading from 0.1.0?** Set the threshold after every fit. Calling the predictor without a threshold now raises `RuntimeError`. See the [changelog](https://github.com/freeknowledge2/abstainkit/blob/v0.2.3/CHANGELOG.md) for all incompatible changes.
 
 ## Reference results
 
