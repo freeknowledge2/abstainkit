@@ -5,7 +5,15 @@
 [![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
 ![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-blue.svg)
 
-**abstainkit** is a NumPy library for calibrating classifier probabilities and flagging unfamiliar inputs. It works with logits and feature vectors from a trained model.
+**Let your classifier say "I don't know", with NumPy as the only dependency.**
+
+abstainkit calibrates classifier probabilities and flags unfamiliar inputs. It works with the logits and feature vectors of a model you have already trained, in any framework.
+
+- **Small:** temperature scaling, a Mahalanobis abstainer and the metrics to check them. No PyTorch, TensorFlow or SciPy.
+- **Explicit:** the threshold comes from your validation data, and invalid input raises an error.
+- **Measured:** [where the maximum softmax probability does better](#msp-or-mahalanobis) is shown too.
+
+If you work in PyTorch and want many detectors, losses and benchmark datasets, look at [pytorch-ood](https://github.com/kkirchheim/pytorch-ood).
 
 ## Install
 
@@ -14,6 +22,29 @@ python -m pip install abstainkit
 ```
 
 [View on PyPI](https://pypi.org/project/abstainkit/) · Python 3.10+ · NumPy 1.22+
+
+## Quickstart
+
+Copy, paste, run. The data is synthetic, so nothing is downloaded.
+
+```python
+import numpy as np
+from abstainkit import MahalanobisAbstainer
+
+rng = np.random.default_rng(0)
+centres = np.array([[0, 0], [6, 0], [0, 6]])  # feature vectors of three classes
+labels = np.repeat([0, 1, 2], 200)
+train = centres[labels] + rng.normal(size=(600, 2))
+val = centres[labels] + rng.normal(size=(600, 2))
+
+abstainer = MahalanobisAbstainer().fit(train, labels)
+abstainer.set_threshold(abstainer.score(val), coverage=0.95)
+
+new = np.array([[0.2, -0.1], [5.8, 0.3], [20.0, 20.0]])
+print(abstainer.abstain(new))  # [False False  True]
+```
+
+With a PyTorch model: [notebook](https://github.com/freeknowledge2/abstainkit/blob/main/examples/pytorch_digits.ipynb) · [open in Colab](https://colab.research.google.com/github/freeknowledge2/abstainkit/blob/main/examples/pytorch_digits.ipynb)
 
 ## What it does
 
@@ -25,6 +56,8 @@ It is extracted from the deployed pipeline of [Object-Recognition](https://githu
 [Live demo of the original pipeline](https://huggingface.co/spaces/jd73ydjia/stl10-object-recognition)
 
 ## Use
+
+The arrays (`train_features`, `val_logits` and so on) come from your own model.
 
 ```python
 import numpy as np
@@ -106,17 +139,16 @@ Which score is better depends on what you want to catch. Lower is better in ever
 | Measure | Data | MSP | Mahalanobis |
 |---|---|---:|---:|
 | Errors among the 90% accepted | Optdigits and Pendigits, 6 models | **0.3–7.0%** | 2.4–9.3% |
-| Errors among the 90% accepted | CIFAR-10, 9 known classes | **1.20%** | 2.53% |
-| Errors among the 90% accepted | STL-10 | 0.19% | **0.09%** |
 | Unknown images accepted at 95% coverage | Caltech-101, unrelated categories | 4.3% | **0.07%** |
 
 - **Digits:** MSP gave fewer errors in all 30 comparisons (2 datasets, 3 classifiers, 5 splits). They share test sets, so they are not 30 independent results. The distance used raw input features, not network features. Script: [`examples/digits_msp_vs_mahalanobis.py`](https://github.com/freeknowledge2/abstainkit/blob/v0.2.4/examples/digits_msp_vs_mahalanobis.py).
-- **CIFAR-10 and STL-10:** Object-Recognition v2, averages of 200 random splits. Exploratory, on images used in earlier tests; scripts not published.
 - **Caltech-101:** from the report linked above, 60 and 1 of 1,400 images. MSP is taken after temperature scaling.
 
 Jaeger et al. (2023) also found MSP hard to beat at detecting errors, except when new classes appear. Start with MSP for likely errors and add the Mahalanobis score for inputs unlike the training classes.
 
-<!-- TODO: publish the CIFAR-10 and STL-10 scripts or remove both rows. -->
+A case where the distance fails: in the [PyTorch notebook](https://github.com/freeknowledge2/abstainkit/blob/main/examples/pytorch_digits.ipynb) a small network is trained on the digits 0-6 and then shown 7-9. At its validation threshold the Mahalanobis score accepted 95.9% of the unseen digits, MSP 38.8%. This is one model and one seed.
+
+![Errors and accepted unknown digits for MSP and Mahalanobis](https://raw.githubusercontent.com/freeknowledge2/abstainkit/main/docs/img/digits_msp_vs_mahalanobis.png)
 
 ## Limits
 
