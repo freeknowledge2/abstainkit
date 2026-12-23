@@ -144,7 +144,7 @@ Which score is better depends on what you want to catch. Lower is better in ever
 - **Digits:** MSP gave fewer errors in all 30 comparisons (2 datasets, 3 classifiers, 5 splits). They share test sets, so they are not 30 independent results. The distance used raw input features, not network features. Script: [`examples/digits_msp_vs_mahalanobis.py`](https://github.com/freeknowledge2/abstainkit/blob/v0.2.4/examples/digits_msp_vs_mahalanobis.py).
 - **Caltech-101:** from the report linked above, 60 and 1 of 1,400 images. MSP is taken after temperature scaling.
 
-Jaeger et al. (2023) also found MSP hard to beat at detecting errors, except when new classes appear. Start with MSP for likely errors and add the Mahalanobis score for inputs unlike the training classes.
+Jaeger et al. (2023) also found MSP hard to beat at detecting errors, except when new classes appear. Start with MSP alone. Add the Mahalanobis score only if it helps on your own examples of unknown inputs: in our tests it accepted far fewer unknown classes on one dataset and more on another, and raised the error on known classes on both.
 
 A case where the distance fails: in the [PyTorch notebook](https://github.com/freeknowledge2/abstainkit/blob/main/examples/pytorch_digits.ipynb) a small network is trained on the digits 0-6 and then shown 7-9. At its validation threshold the Mahalanobis score accepted 95.9% of the unseen digits, MSP 38.8%. This is one model and one seed.
 
