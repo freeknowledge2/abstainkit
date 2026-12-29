@@ -29,3 +29,33 @@ jobs:
           python-version: "3.10"
       - run: pip install -e ".[dev]" numpy==1.22.0
       - run: pytest -q
+
+  # A separate job, so that the names of the Linux checks required on main stay the same.
+  wheel:
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest]
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - name: Build the wheel and install it in a clean environment
+        run: |
+          python -m pip wheel . --no-deps -w dist
+          python -m venv clean
+          if [ "$RUNNER_OS" = Windows ]; then py=clean/Scripts/python; else py=clean/bin/python; fi
+          echo "PY=$py" >> "$GITHUB_ENV"
+          "$py" -m pip install dist/*.whl
+          "$py" -m pip check
+          "$py" -m pip list
+          "$py" -c "import abstainkit as a; print(a.__version__, a.__file__); assert 'site-packages' in a.__file__"
+      - run: '"$PY" -m pip install pytest'
+      - name: README quickstart with the installed wheel
+        run: '"$PY" -m pytest -v tests/test_confidence.py::test_readme_quickstart_prints_what_it_says'
+      - run: '"$PY" -m pytest -q'
