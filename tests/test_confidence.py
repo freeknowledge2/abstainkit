@@ -166,15 +166,36 @@ def test_missing_threshold_is_an_error_not_acceptance(logits):
     for call, argument in ((ab.abstain, logits), (ab.below_threshold, [0.5])):
         with pytest.raises(RuntimeError, match="threshold"):
             call(argument)
-    ab.threshold = np.nan
-    with pytest.raises(RuntimeError, match="threshold"):
-        ab.abstain(logits)
 
 
-@pytest.mark.parametrize("bad", [-46.4, 1.01, 95, *BAD])
+INVALID_THRESHOLDS = [-46.4, -1e-9, 1.01, 95, *BAD, [0.5], np.array([0.5, 0.9])]
+
+
+@pytest.mark.parametrize("bad", INVALID_THRESHOLDS)
 def test_threshold_must_be_a_probability(bad):
     with pytest.raises(ValueError, match="threshold"):
         ConfidenceAbstainer(threshold=bad)
+
+
+@pytest.mark.parametrize("bad", INVALID_THRESHOLDS)
+def test_assigning_an_invalid_threshold_is_rejected_and_keeps_the_old_one(ready, logits, bad):
+    """With a Mahalanobis threshold such as -46.4, every input would be accepted without an error."""
+    before, flags = ready.threshold, ready.abstain(logits)
+    assert flags.any()
+    with pytest.raises(ValueError, match="threshold"):
+        ready.threshold = bad
+    assert ready.threshold == before
+    np.testing.assert_array_equal(ready.abstain(logits), flags)
+
+
+def test_assigned_threshold_is_copied_and_none_unsets_it(ready, logits):
+    value = np.array(0.6)
+    ready.threshold = value
+    value[...] = -46.4
+    assert ready.threshold == 0.6
+    ready.threshold = None
+    with pytest.raises(RuntimeError, match="threshold"):
+        ready.abstain(logits)
 
 
 @pytest.mark.parametrize("threshold", [0, 0.0, 0.9, 1, np.float32(0.5)])

@@ -24,16 +24,26 @@ class ConfidenceAbstainer:
     accepted. Use :class:`abstainkit.MahalanobisAbstainer` in addition if it helps on your own unknown examples.
 
     ``temperature`` is read-only, because a threshold is only valid for the temperature it was chosen with.
+    ``threshold`` must be between 0 and 1, also when it is assigned later; ``None`` means that it is not set.
     """
 
     def __init__(self, temperature: float = 1.0, threshold: float | None = None):
         self._temperature = _checks.temperature(temperature)
-        self.threshold = None if threshold is None else float(_confidences("threshold", threshold, 0))
+        self.threshold = threshold
 
     @property
     def temperature(self) -> float:
         """Temperature that divides the logits. Create a new object to use another one."""
         return self._temperature
+
+    @property
+    def threshold(self) -> float | None:
+        """Scores below it abstain. An invalid value raises ``ValueError`` and keeps the previous one."""
+        return self._threshold
+
+    @threshold.setter
+    def threshold(self, value: float | None) -> None:
+        self._threshold = None if value is None else float(_confidences("threshold", value, 0))
 
     def score(self, logits: np.ndarray) -> np.ndarray:
         """Maximum softmax probability per row, between ``1 / n_classes`` and 1. Higher is more confident."""
@@ -54,6 +64,6 @@ class ConfidenceAbstainer:
 
     def below_threshold(self, scores: np.ndarray) -> np.ndarray:
         """Decision rule on scores from :meth:`score`: True (abstain) where the score is strictly below the threshold."""
-        if self.threshold is None or not np.isfinite(self.threshold):
-            raise RuntimeError("threshold is not set: call set_threshold() or pass a finite one to the constructor")
+        if self.threshold is None:
+            raise RuntimeError("threshold is not set: call set_threshold() or pass one to the constructor")
         return _confidences("scores", scores, np.ndim(scores)) < self.threshold
