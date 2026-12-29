@@ -35,8 +35,8 @@ jobs:
             --pattern 'abstainkit-0.3.0.tar.gz'
           cd dist
           sha256sum --strict --check <<'SUMS'
-          150f648d0b69e58fdd418d4bc4fd79558ba815aa4ba5306c29a396138ff69555  abstainkit-0.3.0-py3-none-any.whl
-          18e9834881b6a61df6ca78ac281d692498d43cd652166d5c19da978a231bc2ad  abstainkit-0.3.0.tar.gz
+          af0f6f6384f79ee3e2d0dfc3d348df48374da2655d8b11da0a2b0f657a463a53  abstainkit-0.3.0-py3-none-any.whl
+          75612af70e742b07254f9d9fe09fdcab7cca63333eb3aa9983b686ea9f45c37d  abstainkit-0.3.0.tar.gz
           SUMS
       - name: Publish the verified files using Trusted Publishing
         uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
