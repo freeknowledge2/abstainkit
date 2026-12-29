@@ -1,15 +1,15 @@
 # abstainkit
 
-[![PyPI version](https://img.shields.io/badge/PyPI-v0.2.4-orange.svg)](https://pypi.org/project/abstainkit/)
+[![PyPI version](https://img.shields.io/badge/PyPI-v0.3.0-orange.svg)](https://pypi.org/project/abstainkit/)
 [![tests](https://github.com/freeknowledge2/abstainkit/actions/workflows/tests.yml/badge.svg)](https://github.com/freeknowledge2/abstainkit/actions/workflows/tests.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
 ![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-blue.svg)
 
 **Let your classifier say "I don't know", with NumPy as the only dependency.**
 
-abstainkit calibrates classifier probabilities and flags unfamiliar inputs. It works with the logits and feature vectors of a model you have already trained, in any framework.
+abstainkit calibrates classifier probabilities and flags inputs the classifier is unsure about or has not seen before. It works with the logits and feature vectors of a model you have already trained, in any framework.
 
-- **Small:** temperature scaling, a Mahalanobis abstainer and the metrics to check them. No PyTorch, TensorFlow or SciPy.
+- **Small:** temperature scaling, abstention by confidence or by distance, and the metrics to check them. No PyTorch, TensorFlow or SciPy.
 - **Explicit:** the threshold comes from your validation data, and invalid input raises an error.
 - **Measured:** [where the maximum softmax probability does better](#msp-or-mahalanobis) is shown too.
 
@@ -29,19 +29,34 @@ Copy, paste, run. The data is synthetic, so nothing is downloaded.
 
 ```python
 import numpy as np
-from abstainkit import MahalanobisAbstainer
+from abstainkit import ConfidenceAbstainer, fit_temperature
 
 rng = np.random.default_rng(0)
-centres = np.array([[0, 0], [6, 0], [0, 6]])  # feature vectors of three classes
+centres = np.array([[0, 0], [4, 0], [0, 4]])  # three classes in a 2-D feature space
 labels = np.repeat([0, 1, 2], 200)
-train = centres[labels] + rng.normal(size=(600, 2))
 val = centres[labels] + rng.normal(size=(600, 2))
 
-abstainer = MahalanobisAbstainer().fit(train, labels)
-abstainer.set_threshold(abstainer.score(val), coverage=0.95)
+def head(x):  # stands in for the last layer of your model
+    return x @ centres.T - (centres ** 2).sum(axis=1) / 2
 
-new = np.array([[0.2, -0.1], [5.8, 0.3], [20.0, 20.0]])
-print(abstainer.abstain(new))  # [False False  True]
+confidence = ConfidenceAbstainer(temperature=fit_temperature(head(val), labels))
+confidence.set_threshold(confidence.score(head(val)), coverage=0.95)
+
+new = np.array([[0.2, -0.1], [2.0, 0.0], [40.0, 0.0]])  # typical, between two classes, far away
+print(confidence.abstain(head(new)))  # [False  True False]
+```
+
+The last input is far from all training data, yet the classifier is certain about it, so it is accepted. **Confidence alone does not detect unfamiliar inputs** ([why](#what-confidence-cannot-detect)). Here the distance to the training features catches it:
+
+```python
+from abstainkit import MahalanobisAbstainer
+
+train = centres[labels] + rng.normal(size=(600, 2))
+distance = MahalanobisAbstainer().fit(train, labels)
+distance.set_threshold(distance.score(val), coverage=0.95)
+
+print(distance.abstain(new))                                      # [False False  True]
+print(confidence.abstain(head(new)) | distance.abstain(new))      # [False  True  True]
 ```
 
 With a PyTorch model: [notebook](https://github.com/freeknowledge2/abstainkit/blob/main/examples/pytorch_digits.ipynb) · [open in Colab](https://colab.research.google.com/github/freeknowledge2/abstainkit/blob/main/examples/pytorch_digits.ipynb)
@@ -49,7 +64,8 @@ With a PyTorch model: [notebook](https://github.com/freeknowledge2/abstainkit/bl
 ## What it does
 
 - **Temperature scaling** (`fit_temperature`): one scalar that minimises the NLL on validation logits. This can reduce over- or under-confidence; it does not guarantee calibrated probabilities. Includes `ece`, `nll`, `brier` and `reliability_bins`.
-- **Mahalanobis abstention** (`MahalanobisAbstainer`): class means and a tied covariance on penultimate-layer features. Samples whose score is below the threshold are flagged as unknown. The threshold keeps at least a chosen share (for example 95%) of the **validation** samples.
+- **Confidence abstention** (`ConfidenceAbstainer`): flags samples whose maximum softmax probability (MSP) is below the threshold. It needs only logits.
+- **Mahalanobis abstention** (`MahalanobisAbstainer`): class means and a tied covariance on penultimate-layer features. Samples whose score is below the threshold are flagged as unknown. Either threshold keeps at least a chosen share (for example 95%) of the **validation** samples.
 
 It is extracted from the deployed pipeline of [Object-Recognition](https://github.com/freeknowledge2/Object-Recognition) (ConvNeXt-Tiny on STL-10). It does not depend on PyTorch, TensorFlow or SciPy.
 
@@ -86,21 +102,23 @@ ab = MahalanobisAbstainer.load("ood_stats.npz")
 
 With PyTorch, take the features from the layer before the final linear head and convert with `.detach().cpu().numpy()`.
 
-A complete runnable example on synthetic data is in [`examples/synthetic_demo.py`](https://github.com/freeknowledge2/abstainkit/blob/v0.2.4/examples/synthetic_demo.py).
+A complete runnable example on synthetic data is in [`examples/synthetic_demo.py`](https://github.com/freeknowledge2/abstainkit/blob/v0.3.0/examples/synthetic_demo.py).
 
 ### Abstaining on low confidence
 
-**The `abstain` flag of `CalibratedAbstainer` depends only on the Mahalanobis distance, not on the probability.** An input halfway between two classes, with probability 0.5, can still be accepted. To abstain on likely errors, set a threshold on the maximum softmax probability (MSP), here combined with the distance:
+**The `abstain` flag of `CalibratedAbstainer` depends only on the Mahalanobis distance, not on the probability.** An input halfway between two classes, with probability 0.5, can still be accepted. To abstain on likely errors, use `ConfidenceAbstainer`, alone or combined with the distance:
 
 ```python
-from abstainkit import softmax, threshold_for_coverage
+from abstainkit import ConfidenceAbstainer
 
-val_msp = softmax(val_logits, T).max(axis=1)
-msp_threshold = threshold_for_coverage(val_msp, 0.95)
+confidence = ConfidenceAbstainer(temperature=T)
+confidence.set_threshold(confidence.score(val_logits), coverage=0.95)
 
-test_msp = softmax(test_logits, T).max(axis=1)
-abstain = ab.abstain(test_features) | (test_msp < msp_threshold)
+abstain = confidence.abstain(test_logits)               # confidence only
+abstain = abstain | ab.abstain(test_features)           # optional: also flag distant inputs
 ```
+
+To reuse it later, store the two numbers and pass them back: `ConfidenceAbstainer(temperature, threshold)`. A threshold is only valid for the temperature it was chosen with, so `temperature` cannot be changed afterwards.
 
 Each threshold keeps at least 95% of the validation samples. Together they can keep fewer, but at least 90%.
 
@@ -111,22 +129,23 @@ Each threshold keeps at least 95% of the validation samples. Together they can k
 | `softmax(logits, T)` | Stable softmax of `logits / T` |
 | `fit_temperature(logits, y)` | Temperature that minimises NLL (golden-section search on `log T`) |
 | `ece`, `nll`, `brier`, `reliability_bins` | Calibration metrics. `nll` is `inf` for a true label with probability 0. Probability metrics tolerate one float32 rounding step above 1 and map that overshoot to 1. `brier` sums over classes (0 to 2). `ece` uses bins `(lo, hi]` |
+| `ConfidenceAbstainer(T, threshold)` | MSP score from logits: `score`, `set_threshold`, `abstain`, `below_threshold` |
 | `MahalanobisAbstainer` | `fit`, `score`, `set_threshold`, `abstain`, `below_threshold`, `save`, `load` |
 | `CalibratedAbstainer` | Returns `class`, `probability`, `ood_score`, `abstain`, `probs` per sample. `abstain` depends on `ood_score` only |
 | `auroc`, `threshold_for_coverage`, `fpr_at_coverage`, `abstention_report` | Out-of-distribution and selective-prediction metrics |
 
-The score is `-min_c (f - mu_c)^T P (f - mu_c)`, the negative squared Mahalanobis distance to the nearest class mean: higher means more in-distribution. A sample is flagged when `score < threshold`; a score equal to the threshold is accepted. `P` is the pseudo-inverse of the tied covariance, regularised with `eps * I` (`1e-6` by default). The `.npz` layout (`mu`, `P`) is the same one used by the Object-Recognition releases, so those statistics can be loaded directly.
+The Mahalanobis score is `-min_c (f - mu_c)^T P (f - mu_c)`, the negative squared Mahalanobis distance to the nearest class mean: higher means more in-distribution. With both abstainers, a sample is flagged when `score < threshold`; a score equal to the threshold is accepted. `P` is the pseudo-inverse of the tied covariance, regularised with `eps * I` (`1e-6` by default). The `.npz` layout (`mu`, `P`) is the same one used by the Object-Recognition releases, so those statistics can be loaded directly.
 
 `threshold_for_coverage(scores, c)` returns the largest of the given scores that at least a share `c` of them reaches. That holds for the sample you pass in. For independent validation and future scores from the same continuous distribution, with `n` validation samples, the expected coverage is `ceil(c*n)/(n+1)`: 90.5% for `c = 0.95` and `n = 20`, 94.1% for `n = 100`. Single validation sets scatter around that value. Ties can change the expectation. For example, constant scores give 100% coverage.
 
-Invalid input raises `ValueError`: NaN or infinity, mismatched batch sizes or feature dimensions, wrong label or class-name counts, non-positive temperatures, and a precision matrix that is not symmetric or has negative eigenvalues.
+Invalid input raises `ValueError`: NaN or infinity, mismatched batch sizes or feature dimensions, wrong label or class-name counts, non-positive temperatures, confidence scores or thresholds outside 0 to 1, logits with a single column in `ConfidenceAbstainer`, and a precision matrix that is not symmetric or has negative eigenvalues.
 
 Two functions issue a `RuntimeWarning` when a result should not be used as it is:
 
 - `fit_temperature`: the labels do not determine a temperature, or the search stopped at a limit of `log_range`.
 - `MahalanobisAbstainer.fit`: `eps` is too small for the scale of the features. The score may then ignore directions without training variation, and outliers along them can be accepted.
 
-**Upgrading from 0.1.0?** Set the threshold after every fit. Calling the predictor without a threshold now raises `RuntimeError`. See the [changelog](https://github.com/freeknowledge2/abstainkit/blob/v0.2.4/CHANGELOG.md) for all incompatible changes.
+**Upgrading from 0.1.0?** Set the threshold after every fit. Calling the predictor without a threshold now raises `RuntimeError`. See the [changelog](https://github.com/freeknowledge2/abstainkit/blob/v0.3.0/CHANGELOG.md) for all incompatible changes.
 
 ## Reference results
 
@@ -141,7 +160,7 @@ Which score is better depends on what you want to catch. Lower is better in ever
 | Errors among the 90% accepted | Optdigits and Pendigits, 6 models | **0.3–7.0%** | 2.4–9.3% |
 | Unknown images accepted at 95% coverage | Caltech-101, unrelated categories | 4.3% | **0.07%** |
 
-- **Digits:** MSP gave fewer errors in all 30 comparisons (2 datasets, 3 classifiers, 5 splits). They share test sets, so they are not 30 independent results. The distance used raw input features, not network features. Script: [`examples/digits_msp_vs_mahalanobis.py`](https://github.com/freeknowledge2/abstainkit/blob/v0.2.4/examples/digits_msp_vs_mahalanobis.py).
+- **Digits:** MSP gave fewer errors in all 30 comparisons (2 datasets, 3 classifiers, 5 splits). They share test sets, so they are not 30 independent results. The distance used raw input features, not network features. Script: [`examples/digits_msp_vs_mahalanobis.py`](https://github.com/freeknowledge2/abstainkit/blob/v0.3.0/examples/digits_msp_vs_mahalanobis.py).
 - **Caltech-101:** from the report linked above, 60 and 1 of 1,400 images. MSP is taken after temperature scaling.
 
 Jaeger et al. (2023) also found MSP hard to beat at detecting errors, except when new classes appear. Start with MSP alone. Add the Mahalanobis score only if it helps on your own examples of unknown inputs.
@@ -149,6 +168,17 @@ Jaeger et al. (2023) also found MSP hard to beat at detecting errors, except whe
 A case where the distance fails: in the [PyTorch notebook](https://github.com/freeknowledge2/abstainkit/blob/main/examples/pytorch_digits.ipynb) a small network is trained on the digits 0-6 and then shown 7-9. At its validation threshold the Mahalanobis score accepted 95.9% of the unseen digits, MSP 38.8%. This is one model and one seed.
 
 ![Errors and accepted unknown digits for MSP and Mahalanobis](https://raw.githubusercontent.com/freeknowledge2/abstainkit/main/docs/img/digits_msp_vs_mahalanobis.png)
+
+### What confidence cannot detect
+
+The maximum softmax probability only says how clearly one known class beats the others. It does not say whether the input belongs to any of them.
+
+- **Far away can mean certain.** Softmax has no "none of these" option. ReLU networks almost always give high confidence far away from the training data (Hein et al., 2019). The quickstart shows the same effect with a linear head.
+- **Temperature scaling does not fix this.** It is fitted on validation data from known classes, so it says nothing about unknown ones.
+- **`coverage` is not a detection rate.** It sets how many *known* samples are kept. The share of unknown inputs that gets through can be anything: 4.3% on unrelated Caltech-101 images and 38.8% on the unseen digits above.
+- **Saturated scores tie.** With very large logits many scores are exactly 1.0. They cannot be ranked, and such an input is accepted at any threshold.
+
+Measure it: collect examples of inputs your model should refuse and look at `ood_accepted_rate` in `abstention_report`. Without such examples, do not assume that unknown inputs are caught. The Mahalanobis score is not a guarantee either; it did worse on the unseen digits.
 
 ## Limits
 
@@ -169,6 +199,7 @@ pytest
 
 - C. Guo et al., [*On Calibration of Modern Neural Networks*](https://arxiv.org/abs/1706.04599), ICML 2017.
 - K. Lee et al., [*A Simple Unified Framework for Detecting Out-of-Distribution Samples and Adversarial Attacks*](https://arxiv.org/abs/1807.03888), NeurIPS 2018.
+- M. Hein et al., [*Why ReLU Networks Yield High-Confidence Predictions Far Away From the Training Data and How to Mitigate the Problem*](https://arxiv.org/abs/1812.05720), CVPR 2019.
 - P. F. Jaeger et al., [*A Call to Reflect on Evaluation Practices for Failure Detection in Image Classification*](https://arxiv.org/abs/2211.15259), ICLR 2023.
 - A. Podkopaev and A. Ramdas, [*Tracking the risk of a deployed model and detecting harmful distribution shifts*](https://arxiv.org/abs/2110.06177), ICLR 2022.
 
