@@ -14,6 +14,15 @@ jobs:
       contents: read
       id-token: write
     steps:
+      # The tag must be the commit this run was started from, which is the head of main.
+      - name: Check that the release tag is the commit being published
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tagged=$(gh api "repos/$GITHUB_REPOSITORY/commits/tags/v0.3.0" --jq .sha)
+          echo "v0.3.0: $tagged, this run: $GITHUB_SHA"
+          [ "$tagged" = "$GITHUB_SHA" ] || { echo "::error::v0.3.0 is not the commit being published"; exit 1; }
       # Review the release tag and both digests together for each new version.
       - name: Fetch and verify the tested GitHub Release files
         env:
@@ -21,13 +30,13 @@ jobs:
         run: |
           set -euo pipefail
           mkdir dist
-          gh release download v0.2.4 --repo "$GITHUB_REPOSITORY" --dir dist \
-            --pattern 'abstainkit-0.2.4-py3-none-any.whl' \
-            --pattern 'abstainkit-0.2.4.tar.gz'
+          gh release download v0.3.0 --repo "$GITHUB_REPOSITORY" --dir dist \
+            --pattern 'abstainkit-0.3.0-py3-none-any.whl' \
+            --pattern 'abstainkit-0.3.0.tar.gz'
           cd dist
           sha256sum --strict --check <<'SUMS'
-          2dab26a5e00d57cdff7386ffc662814551423cfe896896606bcf5547a912ea3c  abstainkit-0.2.4-py3-none-any.whl
-          94f2838903b0a5568819098e2a5afe930e19b51ee4614b6175885d7ae5fa57e5  abstainkit-0.2.4.tar.gz
+          af0f6f6384f79ee3e2d0dfc3d348df48374da2655d8b11da0a2b0f657a463a53  abstainkit-0.3.0-py3-none-any.whl
+          75612af70e742b07254f9d9fe09fdcab7cca63333eb3aa9983b686ea9f45c37d  abstainkit-0.3.0.tar.gz
           SUMS
       - name: Publish the verified files using Trusted Publishing
         uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3

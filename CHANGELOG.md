@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.3.0 (2026-12-29)
+
+### Added
+
+- `ConfidenceAbstainer`: abstains when the maximum softmax probability (MSP) is below a threshold chosen on validation
+  data. It needs only logits and has the same methods as `MahalanobisAbstainer` (`score`, `set_threshold`, `abstain`,
+  `below_threshold`). Results match the recipe with `softmax` and `threshold_for_coverage` from the 0.2.4 README.
+
+### Documentation
+
+- The quickstart starts with MSP, shows an unfamiliar input that MSP accepts and adds the Mahalanobis score for it.
+- A new section explains why MSP does not detect unfamiliar inputs in general.
+- A notebook shows abstainkit with a PyTorch model. Results whose scripts are not published were removed.
+
+Existing functions and classes are unchanged.
+
 ## 0.2.4 (2026-12-22)
 
 Documentation only. The library code is the same as in 0.2.3.
